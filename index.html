@@ -582,8 +582,24 @@ html,body{-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;t
 [data-style=neutre] .pocket,[data-style=doux] .pocket,[data-style=sauge] .pocket{background:var(--ink)}
 [data-style=neutre] .pocket .bar>i,[data-style=doux] .pocket .bar>i,[data-style=sauge] .pocket .bar>i{background:var(--acc)}
 
-[data-style=noir] .kt-ic{filter:brightness(.8)}[data-style=noir] .app.full .body{border-color:var(--line)}
-[data-style=noir] .rail .nv{color:#C4C4CB}[data-style=noir] .rail .nv:hover{color:#fff}[data-style=noir] .rail .nv.on,[data-style=noir] .rail .nv.act{color:#fff}
+[data-style=noir] .app.full .body{border-color:var(--line)}
+
+
+/* ---- Noir : icônes, pastilles et logos pensés pour le sombre ---- */
+[data-style=noir] .nv,[data-style=noir] .app.full .nv{color:#C9C9D1}
+[data-style=noir] .nv:hover,[data-style=noir] .app.full .nv:hover{color:#fff;background:#222227}
+[data-style=noir] .nv.on,[data-style=noir] .app.full .nv.on{background:#F3F3F4;color:#0E0E10;--navAct:#F3F3F4}
+[data-style=noir] .nv.mymnv.on{background:transparent;--navAct:transparent}
+[data-style=noir] .nv svg,[data-style=noir] .app.full .nv svg{stroke-width:1.7}
+[data-style=noir] .nv.on svg{stroke-width:1.9}
+[data-style=noir] .logo,[data-style=noir] .app.full .logo{box-shadow:0 0 0 1px #2C2C32}
+[data-style=noir] .mymk{background:#000;box-shadow:0 0 0 1px #34343A}
+[data-style=noir] .kt-ic.tn-userplus,[data-style=noir] .kt-ic.tn-wallet,[data-style=noir] .kt-ic.tn-doc,[data-style=noir] .kt-ic.tn-check{background:rgba(60,195,145,.16);color:#4FD8A4}
+[data-style=noir] .kt-ic.tn-userstar,[data-style=noir] .kt-ic.tn-ban,[data-style=noir] .kt-ic.tn-trash{background:rgba(255,107,107,.15);color:#FF8F8F}
+[data-style=noir] .kt-ic.tn-bag,[data-style=noir] .kt-ic.tn-msg,[data-style=noir] .kt-ic.tn-chatting{background:rgba(170,140,255,.16);color:#BDA8FF}
+[data-style=noir] .kt-ic.tn-tag,[data-style=noir] .kt-ic.tn-click,[data-style=noir] .kt-ic.tn-upload,[data-style=noir] .kt-ic.tn-clock,[data-style=noir] .kt-ic.tn-user{background:rgba(120,150,255,.16);color:#A3B5FF}
+[data-style=noir] .kt-ic.tn-pause,[data-style=noir] .kt-ic.tn-trend{background:rgba(255,170,80,.15);color:#FFB566}
+[data-style=noir] .tip{background:#F3F3F4;color:#0E0E10}
 </style>
 </head>
 <body>
