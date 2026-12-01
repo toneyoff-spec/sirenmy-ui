@@ -1,0 +1,247 @@
+// Sirenmy Desktop — coquille Electron : interface Sirenmy à gauche, un navigateur MYM intégré par créatrice à droite.
+const { app, BrowserWindow, WebContentsView, ipcMain, session, safeStorage, shell } = require('electron');
+const path = require('path');
+const fs = require('fs');
+const cfg = require('./config');
+
+let win = null;
+const views = new Map();      // accountId -> { view, acc }
+const proxyCreds = new Map(); // partition -> {username,password}
+let activeId = null;
+let auth = null;              // { access_token, refresh_token, expires_at }
+
+/* ---------- stockage chiffré de la connexion ---------- */
+const authFile = () => path.join(app.getPath('userData'), 'auth.bin');
+function saveAuth() {
+  try {
+    if (!auth) { fs.rmSync(authFile(), { force: true }); return; }
+    const raw = JSON.stringify({ refresh_token: auth.refresh_token });
+    fs.writeFileSync(authFile(), safeStorage.isEncryptionAvailable() ? safeStorage.encryptString(raw) : Buffer.from(raw));
+  } catch (e) {}
+}
+function loadRefresh() {
+  try {
+    const b = fs.readFileSync(authFile());
+    const raw = safeStorage.isEncryptionAvailable() ? safeStorage.decryptString(b) : b.toString();
+    return JSON.parse(raw).refresh_token;
+  } catch (e) { return null; }
+}
+
+/* ---------- Supabase (REST, depuis le processus principal) ---------- */
+async function sb(pathname, { method = 'POST', body, token } = {}) {
+  const r = await fetch(cfg.SUPABASE_URL + pathname, {
+    method,
+    headers: { apikey: cfg.SUPABASE_ANON, 'Content-Type': 'application/json', Authorization: 'Bearer ' + (token || cfg.SUPABASE_ANON) },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const t = await r.text();
+  let j = null; try { j = t ? JSON.parse(t) : null; } catch (e) {}
+  if (!r.ok) throw new Error((j && (j.msg || j.error_description || j.message || j.error)) || ('Erreur ' + r.status));
+  return j;
+}
+function setAuth(j) {
+  auth = { access_token: j.access_token, refresh_token: j.refresh_token, expires_at: Date.now() + (j.expires_in - 60) * 1000 };
+  saveAuth();
+}
+async function token() {
+  if (!auth) throw new Error('Non connecté');
+  if (Date.now() > auth.expires_at) setAuth(await sb('/auth/v1/token?grant_type=refresh_token', { body: { refresh_token: auth.refresh_token } }));
+  return auth.access_token;
+}
+async function rpc(fn, args) { return sb('/rest/v1/rpc/' + fn, { body: args || {}, token: await token() }); }
+
+async function whoami() {
+  const role = await rpc('app_me');
+  return role || null;
+}
+
+
+/* ---------- mise à jour automatique de l'interface (sans réinstaller) ---------- */
+const uiRoot = () => path.join(app.getPath('userData'), 'ui');
+let uiVersion = 'intégrée';
+function uiEntry() {
+  try {
+    const cur = JSON.parse(fs.readFileSync(path.join(uiRoot(), 'current.json'), 'utf8'));
+    const f = path.join(uiRoot(), cur.version, 'index.html');
+    if (fs.existsSync(f)) { uiVersion = cur.version; return f; }
+  } catch (e) {}
+  uiVersion = 'intégrée';
+  return path.join(global.__SIREN_BUNDLE || __dirname, 'renderer', 'index.html');
+}
+const UI_BASE = 'https://raw.githubusercontent.com/toneyoff-spec/sirenmy-ui/main/';
+async function checkUI() {
+  try {
+    const t = Date.now();
+    const m = await fetch(UI_BASE + 'manifest.json?t=' + t, { cache: 'no-store' });
+    if (!m.ok) return;
+    const j = await m.json();
+    if (!j || !j.version || j.version === uiVersion) return;
+    const f = await fetch(UI_BASE + 'index.html?v=' + encodeURIComponent(j.version) + '&t=' + t, { cache: 'no-store' });
+    if (!f.ok) return;
+    const html = await f.text();
+    if (html.length < 20000 || !/<div id="root"/.test(html)) return;
+    const dir = path.join(uiRoot(), String(j.version));
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'index.html'), html, 'utf8');
+    fs.writeFileSync(path.join(uiRoot(), 'current.json'), JSON.stringify({ version: String(j.version) }));
+    uiVersion = String(j.version);
+    if (win) win.loadFile(path.join(dir, 'index.html'));
+  } catch (e) {}
+}
+
+/* ---------- mise à jour automatique du noyau de l'app (main/preload/config), sans réinstaller ---------- */
+const shellRoot = () => path.join(app.getPath('userData'), 'shell');
+let shellBusy = false;
+async function checkShell() {
+  if (shellBusy) return;
+  shellBusy = true;
+  try {
+    const t = Date.now();
+    const m = await fetch(UI_BASE + 'shell/manifest.json?t=' + t, { cache: 'no-store' });
+    if (!m.ok) return;
+    const j = await m.json();
+    if (!j || !j.version || String(j.version) === String(global.__SIREN_SHELL || '')) return;
+    const files = {};
+    for (const f of ['main.js', 'preload.js', 'config.js']) {
+      const r = await fetch(UI_BASE + 'shell/' + f + '?v=' + encodeURIComponent(j.version) + '&t=' + t, { cache: 'no-store' });
+      if (!r.ok) return;
+      files[f] = await r.text();
+    }
+    if (!/app\.whenReady/.test(files['main.js']) || !/exposeInMainWorld/.test(files['preload.js']) || !/SUPABASE_URL/.test(files['config.js'])) return;
+    try { for (const f of Object.keys(files)) new (require('vm').Script)(files[f], { filename: f }); } catch (e) { return; }
+    const dir = path.join(shellRoot(), String(j.version));
+    fs.mkdirSync(dir, { recursive: true });
+    for (const f of Object.keys(files)) fs.writeFileSync(path.join(dir, f), files[f], 'utf8');
+    fs.writeFileSync(path.join(shellRoot(), 'current.json'), JSON.stringify({ version: String(j.version), app: app.getVersion() }));
+    app.relaunch();
+    app.exit(0);
+  } catch (e) {} finally { shellBusy = false; }
+}
+
+/* ---------- fenêtre ---------- */
+let embedRect = null; // zone de l'interface (px) où afficher la page MYM
+function layout() {
+  if (!win) return;
+  const [w, h] = win.getContentSize();
+  const b = embedRect
+    ? { x: Math.max(0, Math.round(embedRect.x)), y: Math.max(0, Math.round(embedRect.y)), width: Math.max(0, Math.round(embedRect.width)), height: Math.max(0, Math.round(embedRect.height)) }
+    : { x: cfg.SIDEBAR_W, y: 0, width: Math.max(0, w - cfg.SIDEBAR_W), height: h };
+  for (const [id, v] of views) v.view.setBounds(id === activeId ? b : { x: 0, y: 0, width: 0, height: 0 });
+}
+function createWindow() {
+  win = new BrowserWindow({
+    width: 1440, height: 900, minWidth: 1000, minHeight: 640, backgroundColor: '#F6F6F5',
+    title: 'Sirenmy',
+    titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
+    trafficLightPosition: { x: 16, y: 16 },
+    autoHideMenuBar: true,
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true },
+  });
+  win.loadFile(uiEntry());
+  win.on('resize', layout);
+  win.on('enter-full-screen', layout);
+  win.on('leave-full-screen', layout);
+  win.on('closed', () => { win = null; });
+}
+
+/* ---------- navigateur MYM intégré ---------- */
+function proxyRule(px) {
+  if (!px) return null;
+  try {
+    const u = new URL(px.includes('://') ? px : 'http://' + px);
+    const scheme = u.protocol.replace(':', '').replace('socks5h', 'socks5');
+    return { rule: scheme + '://' + u.hostname + (u.port ? ':' + u.port : ''), user: decodeURIComponent(u.username || ''), pass: decodeURIComponent(u.password || '') };
+  } catch (e) { return null; }
+}
+async function injectCookies(ses, s) {
+  const p = 'CognitoIdentityServiceProvider.' + s.clientId;
+  const u = encodeURIComponent(s.email);
+  const exp = Math.floor(Date.now() / 1000) + 30 * 86400;
+  const list = [
+    [p + '.' + u + '.idToken', s.idToken], [p + '.' + u + '.accessToken', s.accessToken], [p + '.' + u + '.refreshToken', s.refreshToken],
+    [p + '.' + u + '.clockDrift', '0'], [p + '.LastAuthUser', u], ['amplify-signin-with-hostedUI', 'false'], ['_locale', 'fr'],
+  ];
+  for (const [name, value] of list) {
+    await ses.cookies.set({ url: cfg.MYM_ORIGIN, name, value, path: '/', secure: true, sameSite: 'lax', expirationDate: exp });
+  }
+}
+async function openAccount(acc, { force = false } = {}) {
+  const id = String(acc.id);
+  let rec = views.get(id);
+  if (rec && !force) { activeId = id; layout(); rec.view.webContents.focus(); return { reused: true }; }
+  if (rec) { win.contentView.removeChildView(rec.view); rec.view.webContents.close(); views.delete(id); }
+
+  const partition = 'persist:mym-' + id;
+  const ses = session.fromPartition(partition);
+  const px = proxyRule(acc.proxy);
+  if (px) { await ses.setProxy({ proxyRules: px.rule }); if (px.user) proxyCreds.set(partition, { username: px.user, password: px.pass }); }
+  else await ses.setProxy({ mode: 'system' });
+
+  // Connexion automatique si on est identifié ; sinon la session du profil (persistante) est utilisée : on se connecte une seule fois.
+  if (auth) {
+    try {
+      const s = (await rpc('app_mym_session', { p_account: id }));
+      const data = s && s.ok !== undefined ? (s.ok ? s.data : null) : s;
+      if (data && data.idToken) await injectCookies(ses, data);
+    } catch (e) {}
+  }
+
+  const view = new WebContentsView({ webPreferences: { session: ses, contextIsolation: true, nodeIntegration: false, sandbox: true } });
+  win.contentView.addChildView(view);
+  view.webContents.setWindowOpenHandler(({ url }) => { if (/^https:\/\/([^/]+\.)?mym\.fans\//.test(url)) { view.webContents.loadURL(url); } else { shell.openExternal(url); } return { action: 'deny' }; });
+  views.set(id, { view, acc });
+  activeId = id; layout();
+  view.webContents.loadURL(cfg.MYM_HOME).catch(() => {});
+  return { reused: false };
+}
+app.on('login', (event, wc, req, authInfo, cb) => {
+  if (!authInfo.isProxy) return;
+  for (const [part, c] of proxyCreds) { if (wc.session === session.fromPartition(part)) { event.preventDefault(); cb(c.username, c.password); return; } }
+});
+
+/* ---------- IPC ---------- */
+const handle = (name, fn) => ipcMain.handle(name, async (_e, a) => { try { return { ok: true, data: await fn(a || {}) }; } catch (e) { return { ok: false, error: String(e && e.message || e) }; } });
+
+handle('auth:restore', async () => {
+  const rt = loadRefresh();
+  if (!rt) return { signedIn: false };
+  try { setAuth(await sb('/auth/v1/token?grant_type=refresh_token', { body: { refresh_token: rt } })); } catch (e) { auth = null; saveAuth(); return { signedIn: false }; }
+  return { signedIn: true, role: await whoami() };
+});
+handle('auth:login', async ({ email, password }) => {
+  setAuth(await sb('/auth/v1/token?grant_type=password', { body: { email, password } }));
+  let role = await whoami();
+  if (!role) { try { await rpc('app_claim_admin'); role = await whoami(); } catch (e) {} }
+  return { signedIn: true, role };
+});
+handle('auth:signup', async ({ email, password }) => {
+  const j = await sb('/auth/v1/signup', { body: { email, password } });
+  if (j && j.access_token) { setAuth(j); try { await rpc('app_claim_admin'); } catch (e) {} return { signedIn: true, role: await whoami() }; }
+  return { signedIn: false, confirm: true };
+});
+handle('auth:logout', async () => {
+  for (const [, v] of views) { try { win.contentView.removeChildView(v.view); v.view.webContents.close(); } catch (e) {} }
+  views.clear(); activeId = null; auth = null; saveAuth(); return true;
+});
+handle('accounts:list', async () => {
+  const rows = await rpc('app_accounts');
+  return (rows || []).map((r) => ({ ...r, open: views.has(String(r.id)) }));
+});
+handle('account:open', async ({ acc, force }) => openAccount(acc, { force }));
+handle('account:home', async () => { if (activeId) { const v = views.get(activeId); if (v) await v.view.webContents.loadURL(cfg.MYM_HOME); } return true; });
+handle('embed:show', async ({ acc, rect }) => {
+  if (rect) embedRect = rect;
+  return openAccount(acc, {});
+});
+handle('embed:rect', async ({ rect }) => { embedRect = rect || null; layout(); return true; });
+handle('embed:hide', async () => { activeId = null; embedRect = null; layout(); return true; });
+handle('ui:version', async () => uiVersion);
+handle('view:hide', async () => { activeId = null; layout(); return true; });
+
+app.whenReady().then(() => {
+  createWindow();
+  checkUI(); setInterval(checkUI, 30000);
+  checkShell(); setInterval(checkShell, 30000);
+  app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
+});
+app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
