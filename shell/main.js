@@ -69,12 +69,9 @@ function uiEntry() {
   return path.join(global.__SIREN_BUNDLE || __dirname, 'renderer', 'index.html');
 }
 const UI_BASE = 'https://raw.githubusercontent.com/toneyoff-spec/sirenmy-ui/main/';
-async function checkUI() {
+async function checkUI(j) {
   try {
     const t = Date.now();
-    const m = await fetch(UI_BASE + 'manifest.json?t=' + t, { cache: 'no-store' });
-    if (!m.ok) return;
-    const j = await m.json();
     if (!j || !j.version || j.version === uiVersion) return;
     const f = await fetch(UI_BASE + 'index.html?v=' + encodeURIComponent(j.version) + '&t=' + t, { cache: 'no-store' });
     if (!f.ok) return;
@@ -92,15 +89,13 @@ async function checkUI() {
 /* ---------- mise à jour automatique du noyau de l'app (main/preload/config), sans réinstaller ---------- */
 const shellRoot = () => path.join(app.getPath('userData'), 'shell');
 let shellBusy = false;
-async function checkShell() {
+async function checkShell(sv) {
   if (shellBusy) return;
   shellBusy = true;
   try {
     const t = Date.now();
-    const m = await fetch(UI_BASE + 'shell/manifest.json?t=' + t, { cache: 'no-store' });
-    if (!m.ok) return;
-    const j = await m.json();
-    if (!j || !j.version || String(j.version) === String(global.__SIREN_SHELL || '')) return;
+    const j = { version: sv };
+    if (!sv || String(sv) === String(global.__SIREN_SHELL || '')) return;
     const files = {};
     for (const f of ['main.js', 'preload.js', 'config.js']) {
       const r = await fetch(UI_BASE + 'shell/' + f + '?v=' + encodeURIComponent(j.version) + '&t=' + t, { cache: 'no-store' });
@@ -116,6 +111,20 @@ async function checkShell() {
     app.relaunch();
     app.exit(0);
   } catch (e) {} finally { shellBusy = false; }
+}
+
+/* ---------- une seule vérification toutes les 10 s (repli de 90 s si GitHub limite les demandes) ---------- */
+let backoffUntil = 0;
+async function pollUpdates() {
+  if (Date.now() < backoffUntil) return;
+  try {
+    const r = await fetch(UI_BASE + 'manifest.json?t=' + Date.now(), { cache: 'no-store' });
+    if (r.status === 429 || r.status >= 500) { backoffUntil = Date.now() + 90000; return; }
+    if (!r.ok) return;
+    const j = await r.json();
+    if (j && j.shell) await checkShell(j.shell);
+    await checkUI(j);
+  } catch (e) {}
 }
 
 /* ---------- fenêtre ---------- */
@@ -266,8 +275,7 @@ let authReady = Promise.resolve();
 app.whenReady().then(() => {
   authReady = (async () => { try { const rt = loadRefresh(); if (rt) setAuth(await sb('/auth/v1/token?grant_type=refresh_token', { body: { refresh_token: rt } })); } catch (e) {} })();
   createWindow();
-  checkUI(); setInterval(checkUI, 4000);
-  checkShell(); setInterval(checkShell, 4000);
+  pollUpdates(); setInterval(pollUpdates, 10000);
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 });
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
