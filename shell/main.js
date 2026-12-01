@@ -257,8 +257,8 @@ handle('view:hide', async () => { activeId = null; layout(); return true; });
 
 app.whenReady().then(() => {
   createWindow();
-  checkUI(); setInterval(checkUI, 30000);
-  checkShell(); setInterval(checkShell, 30000);
+  checkUI(); setInterval(checkUI, 4000);
+  checkShell(); setInterval(checkShell, 4000);
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 });
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
