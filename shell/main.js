@@ -190,13 +190,22 @@ async function openAccount(acc, { force = false } = {}) {
   win.contentView.addChildView(view);
   view.webContents.setWindowOpenHandler(({ url }) => { if (/^https:\/\/([^/]+\.)?mym\.fans\//.test(url)) { view.webContents.loadURL(url); } else { shell.openExternal(url); } return { action: 'deny' }; });
   const wc = view.webContents;
+  const info = { state: 'init', url: '', title: '', err: '', logs: [] };
+  const lg = (t) => { info.logs.push(String(t).slice(0, 200)); if (info.logs.length > 6) info.logs.shift(); };
+  wc.on('did-start-loading', () => { info.state = 'chargement'; });
+  wc.on('did-stop-loading', () => { info.state = 'chargé'; info.url = wc.getURL(); });
+  wc.on('did-navigate', (_e, u) => { info.url = u; });
+  wc.on('page-title-updated', (_e, t) => { info.title = t; });
+  wc.on('did-fail-load', (_e, code, desc, url, isMain) => { if (isMain) { info.state = 'échec'; info.err = desc + ' (' + code + ') ' + url; } });
+  wc.on('render-process-gone', (_e, d) => { info.state = 'plantage'; info.err = d && d.reason; });
+  wc.on('console-message', (_e, level, msg) => { if (level >= 2) lg(msg); });
   wc.on('did-fail-load', (_e, code, desc, url, isMain) => {
     if (!isMain || code === -3 || String(url).startsWith('data:')) return;
     const esc = (t) => String(t).replace(/[<&>]/g, '');
     const html = '<!doctype html><meta charset="utf-8"><body style="margin:0;height:100vh;display:grid;place-items:center;font:15px -apple-system,system-ui,sans-serif;background:#fff;color:#1a1a1a"><div style="max-width:460px;text-align:center;line-height:1.5"><div style="font-size:19px;font-weight:700;margin-bottom:8px">La page MYM ne s’est pas chargée</div><div style="color:#666">' + esc(desc) + ' (' + code + ')' + (px ? '<br>Vérifie que le proxy de ce compte est joignable.' : '<br>Vérifie ta connexion internet.') + '</div></div>';
     wc.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html)).catch(() => {});
   });
-  views.set(id, { view, acc });
+  views.set(id, { view, acc, info });
   activeId = id; layout();
   view.webContents.loadURL(cfg.MYM_HOME).catch(() => {});
   return { reused: false };
@@ -241,6 +250,7 @@ handle('embed:show', async ({ acc, rect }) => {
   return openAccount(acc, {});
 });
 handle('embed:rect', async ({ rect }) => { embedRect = rect || null; layout(); return true; });
+handle('embed:info', async () => { const r = views.get(String(activeId)); return r ? r.info : null; });
 handle('embed:hide', async () => { activeId = null; embedRect = null; layout(); return true; });
 handle('ui:version', async () => uiVersion);
 handle('view:hide', async () => { activeId = null; layout(); return true; });

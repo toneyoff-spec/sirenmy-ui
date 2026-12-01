@@ -11,6 +11,7 @@ contextBridge.exposeInMainWorld('sirenmy', {
   hide: () => call('view:hide'),
   embed: (acc, rect) => call('embed:show', { acc, rect }),
   embedRect: (rect) => call('embed:rect', { rect }),
+  embedInfo: () => call('embed:info'),
   embedHide: () => call('embed:hide'),
   uiVersion: () => call('ui:version'),
   platform: process.platform,
