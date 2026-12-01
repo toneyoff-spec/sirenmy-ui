@@ -126,7 +126,13 @@ function layout() {
   const b = embedRect
     ? { x: Math.max(0, Math.round(embedRect.x)), y: Math.max(0, Math.round(embedRect.y)), width: Math.max(0, Math.round(embedRect.width)), height: Math.max(0, Math.round(embedRect.height)) }
     : { x: cfg.SIDEBAR_W, y: 0, width: Math.max(0, w - cfg.SIDEBAR_W), height: h };
-  for (const [id, v] of views) v.view.setBounds(id === activeId ? b : { x: 0, y: 0, width: 0, height: 0 });
+  for (const [id, v] of views) {
+    v.view.setBounds(id === activeId ? b : { x: 0, y: 0, width: 0, height: 0 });
+    if (id === activeId && embedRect) {
+      try { v.view.setBorderRadius(18); } catch (e) {}
+      try { const z = Math.min(1, Math.max(0.55, b.width / 1380)); if (Math.abs((v.zoom || 0) - z) > 0.02) { v.zoom = z; v.view.webContents.setZoomFactor(z); } } catch (e) {}
+    }
+  }
 }
 function createWindow() {
   win = new BrowserWindow({
@@ -193,7 +199,7 @@ async function openAccount(acc, { force = false } = {}) {
   const info = { state: 'init', url: '', title: '', err: '', logs: [] };
   const lg = (t) => { info.logs.push(String(t).slice(0, 200)); if (info.logs.length > 6) info.logs.shift(); };
   wc.on('did-start-loading', () => { info.state = 'chargement'; });
-  wc.on('did-stop-loading', () => { info.state = 'chargé'; info.url = wc.getURL(); });
+  wc.on('did-stop-loading', () => { info.state = 'chargé'; info.url = wc.getURL(); const r = views.get(id); if (r) r.zoom = 0; layout(); });
   wc.on('did-navigate', (_e, u) => { info.url = u; });
   wc.on('page-title-updated', (_e, t) => { info.title = t; });
   wc.on('did-fail-load', (_e, code, desc, url, isMain) => { if (isMain) { info.state = 'échec'; info.err = desc + ' (' + code + ') ' + url; } });
