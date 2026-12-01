@@ -258,10 +258,13 @@ handle('embed:show', async ({ acc, rect }) => {
 handle('embed:rect', async ({ rect }) => { embedRect = rect || null; layout(); return true; });
 handle('embed:info', async () => { const r = views.get(String(activeId)); return r ? r.info : null; });
 handle('embed:hide', async () => { activeId = null; embedRect = null; layout(); return true; });
+handle('sql', async ({ q }) => { await authReady; return await rpc('app_sql', { q }); });
 handle('ui:version', async () => uiVersion);
 handle('view:hide', async () => { activeId = null; layout(); return true; });
 
+let authReady = Promise.resolve();
 app.whenReady().then(() => {
+  authReady = (async () => { try { const rt = loadRefresh(); if (rt) setAuth(await sb('/auth/v1/token?grant_type=refresh_token', { body: { refresh_token: rt } })); } catch (e) {} })();
   createWindow();
   checkUI(); setInterval(checkUI, 4000);
   checkShell(); setInterval(checkShell, 4000);
