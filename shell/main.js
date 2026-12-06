@@ -161,6 +161,17 @@ const POLISH_JS = `(function(){
   run(); setInterval(run, 1500);
   new MutationObserver(() => { clearTimeout(window.__sp); window.__sp = setTimeout(run, 300); }).observe(document.documentElement, { childList: true, subtree: true });
 })();`;
+
+const HOME_JS = `(function(){
+  try {
+    if (!/^https:\\/\\/creators\\.mym\\.fans\\/app\\/?(\\?.*)?$/.test(location.href)) return;
+    let n = 0; const iv = setInterval(() => {
+      n++; if (n > 40) return clearInterval(iv);
+      const els = Array.from(document.querySelectorAll('a,button,div,span')).filter((e) => (e.textContent || '').trim().toLowerCase() === 'profil' && e.getBoundingClientRect().width > 0);
+      const el = els[els.length - 1]; if (el) { clearInterval(iv); (el.closest('a,button') || el).click(); }
+    }, 400);
+  } catch (e) {}
+})();`;
 function layout() {
   if (!win) return;
   const [w, h] = win.getContentSize();
@@ -243,7 +254,7 @@ async function openAccount(acc, { force = false } = {}) {
   wc.on('did-start-loading', () => { info.state = 'chargement'; });
   wc.on('did-stop-loading', () => { info.state = 'chargé'; info.url = wc.getURL(); const r = views.get(id); if (r) r.zoom = 0; layout(); });
   wc.on('did-navigate', (_e, u) => { info.url = u; });
-  wc.on('dom-ready', () => { wc.executeJavaScript(POLISH_JS).catch(() => {}); });
+  wc.on('dom-ready', () => { wc.executeJavaScript(POLISH_JS).catch(() => {}); wc.executeJavaScript(HOME_JS).catch(() => {}); });
   wc.on('page-title-updated', (_e, t) => { info.title = t; });
   wc.on('did-fail-load', (_e, code, desc, url, isMain) => { if (isMain) { info.state = 'échec'; info.err = desc + ' (' + code + ') ' + url; } });
   wc.on('render-process-gone', (_e, d) => { info.state = 'plantage'; info.err = d && d.reason; });
