@@ -143,7 +143,7 @@ const POLISH_JS = `(function(){
       });
       if (best) {
         const c = getComputedStyle(best).backgroundColor;
-        document.documentElement.style.setProperty('background', 'rgba(0,0,0,0.004)', 'important'); document.body.style.setProperty('min-height', '100vh', 'important'); document.body.style.setProperty('clip-path', 'inset(0 round 18px 0 0 0)', 'important');
+        document.documentElement.style.setProperty('background', 'rgba(0,0,0,0.004)', 'important'); document.body.style.setProperty('min-height', '100vh', 'important'); 
         document.body.style.setProperty('background', c, 'important');
         for (let e = best; e && e !== document.documentElement; e = e.parentElement) {
           e.style.setProperty('border-radius', '0', 'important');
