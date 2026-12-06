@@ -849,6 +849,27 @@ html.desk .rail{padding-top:44px!important}
 .dv-nt.ed,.dv-nt.ed:focus,.dv-nt.ed:focus-visible{background:transparent!important;border-color:transparent!important;box-shadow:none!important;outline:none!important;padding:2px 6px;font:inherit;font-size:13px;line-height:1.35;color:var(--ink);overflow:hidden;caret-color:var(--acc)}
 .dv-nt:hover{background:transparent}.dv-nt:not(.ed):not(.empty):hover{background:rgba(0,0,0,.04)}
 .dv-pane.over .dv-scroll{box-shadow:inset 0 0 0 2px var(--acc)}
+
+/* ===== Mise en page type Infloww : pas de titre de section, créatrices en vignettes, écran MYM plein ===== */
+.app.full .head>div:first-child{display:none}
+.app.full .head{justify-content:flex-end;height:38px;padding:0 12px;background:transparent;border:0}
+.app.full.mymp .head{display:none}
+.app.full.mymp .body{padding:0!important;border:0;border-radius:0;background:var(--bg);overflow:hidden}
+.app.full .mys{grid-template-columns:64px minmax(0,1fr);gap:0;height:100%}
+.app.full .mys .myc{width:64px;padding:8px 0;gap:8px;border-radius:0;border:0;border-right:1px solid var(--line);background:var(--card);align-items:center}
+.app.full .mys .myc-h{display:none}
+.app.full .mys .myc-l{gap:8px;align-items:center;overflow-y:auto;overflow-x:hidden;padding:2px 0;width:100%}
+.app.full .mys .myc-i{width:auto;padding:3px;border-radius:14px;gap:0;border:2px solid transparent;position:relative;background:transparent;box-shadow:none}
+.app.full .mys .myc-i:hover{background:var(--hover)}
+.app.full .mys .myc-i.on{background:transparent;border-color:var(--acc);box-shadow:none}
+.app.full .mys .myc-n{display:none}
+.app.full .mys .myc-av .av,.app.full .mys .myc-av>*{width:40px!important;height:40px!important;border-radius:10px!important}
+.app.full .mys .myc-dot{display:none}
+.app.full .mys .myc-b{position:absolute;top:-4px;right:-5px;background:#FFD43B;color:#1a1400;border-radius:7px;font-size:10.5px;font-weight:800;padding:1px 5px;line-height:1.3}
+.app.full .mys .myc-add{width:34px;height:34px;padding:0;margin:0;border-radius:50%;font-size:0;display:flex;align-items:center;justify-content:center}
+.app.full .mys .myc-add::before{content:'+';font-size:20px;line-height:1;font-weight:500}
+.app.full .mys .mys-b{background:var(--bg);border-radius:0;padding:0;overflow:hidden;height:100%}
+.dp-embed{border-radius:0!important;min-height:0}
 </style>
 </head>
 <body>
