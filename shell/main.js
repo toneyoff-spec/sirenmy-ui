@@ -129,6 +129,39 @@ async function pollUpdates() {
 
 /* ---------- fenêtre ---------- */
 let embedRect = null; // zone de l'interface (px) où afficher la page MYM
+
+const POLISH_JS = `(function(){
+  if (window.__sirenPolish) return; window.__sirenPolish = 1;
+  const lum = (c) => { const m = c.match(/\\d+(\\.\\d+)?/g); if (!m || m.length < 3) return 1; if (m.length > 3 && +m[3] === 0) return 1; return (0.2126 * m[0] + 0.7152 * m[1] + 0.0722 * m[2]) / 255; };
+  const run = () => {
+    try {
+      const W = innerWidth, H = innerHeight; let best = null, ba = 0;
+      document.querySelectorAll('body *').forEach((el) => {
+        const r = el.getBoundingClientRect(); if (r.width < W * 0.6 || r.height < H * 0.6) return;
+        const cs = getComputedStyle(el); if (lum(cs.backgroundColor) > 0.35) return;
+        const a = r.width * r.height; if (a > ba) { best = el; ba = a; }
+      });
+      if (best) {
+        const c = getComputedStyle(best).backgroundColor;
+        document.documentElement.style.setProperty('background', c, 'important');
+        document.body.style.setProperty('background', c, 'important');
+        for (let e = best; e && e !== document.documentElement; e = e.parentElement) {
+          e.style.setProperty('border-radius', '0', 'important');
+          if (e !== best) { e.style.setProperty('background', c, 'important'); e.style.setProperty('padding', '0', 'important'); }
+          e.style.setProperty('margin', '0', 'important');
+        }
+      }
+      document.querySelectorAll('span,div,i,b').forEach((el) => {
+        const r = el.getBoundingClientRect(); if (r.width < 8 || r.width > 40 || r.height > 30) return;
+        const t = (el.textContent || '').trim(); if (!t || t.length > 3 || el.children.length) return;
+        const m = getComputedStyle(el).backgroundColor.match(/\\d+/g); if (!m) return;
+        if (+m[2] > 170 && +m[2] > +m[0] + 50 && +m[2] > +m[1] + 20) { el.style.setProperty('background', '#fff', 'important'); el.style.setProperty('color', '#111', 'important'); }
+      });
+    } catch (e) {}
+  };
+  run(); setInterval(run, 1500);
+  new MutationObserver(() => { clearTimeout(window.__sp); window.__sp = setTimeout(run, 300); }).observe(document.documentElement, { childList: true, subtree: true });
+})();`;
 function layout() {
   if (!win) return;
   const [w, h] = win.getContentSize();
@@ -210,6 +243,7 @@ async function openAccount(acc, { force = false } = {}) {
   wc.on('did-start-loading', () => { info.state = 'chargement'; });
   wc.on('did-stop-loading', () => { info.state = 'chargé'; info.url = wc.getURL(); const r = views.get(id); if (r) r.zoom = 0; layout(); });
   wc.on('did-navigate', (_e, u) => { info.url = u; });
+  wc.on('dom-ready', () => { wc.executeJavaScript(POLISH_JS).catch(() => {}); });
   wc.on('page-title-updated', (_e, t) => { info.title = t; });
   wc.on('did-fail-load', (_e, code, desc, url, isMain) => { if (isMain) { info.state = 'échec'; info.err = desc + ' (' + code + ') ' + url; } });
   wc.on('render-process-gone', (_e, d) => { info.state = 'plantage'; info.err = d && d.reason; });
