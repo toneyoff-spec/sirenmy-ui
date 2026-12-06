@@ -1180,49 +1180,68 @@ html.desk .rail{padding-top:56px!important}
 @keyframes rlspin{to{transform:rotate(360deg)}}
 .app.full .mys-hd .pg-ctl{margin-left:auto}
 
-/* ===== Drive : même charte que Dashboard / MYM (jaune noir) ===== */
+/* ===== Drive : plateforme plate, collée aux bords, compacte (comme MYM / Infloww) ===== */
 @media(min-width:761px){
-[data-style=jaunenoir] .app.full .body:has(.dv){overflow:hidden}
-[data-style=jaunenoir] .dv{height:auto;flex:1;min-height:0;gap:12px}
+[data-style=jaunenoir] .app.full .body:has(.dv){overflow:hidden;padding:0!important;gap:0!important}
+[data-style=jaunenoir] .app.full .body:has(.dv)>.pg-hd{margin:0!important}
+[data-style=jaunenoir] .dv{height:auto;flex:1;min-height:0;gap:0}
 [data-style=jaunenoir] .dv *{--fc:#8E909A!important}
-/* barre de recherche = bandeau-carte, mêmes contrôles que le haut de page */
-[data-style=jaunenoir] .dv-top{flex-wrap:nowrap;align-items:center;padding:8px 10px 8px 14px;border:1px solid var(--line);border-radius:var(--r);background:var(--card)}
-[data-style=jaunenoir] .dv-search{flex:1;max-width:420px}
-[data-style=jaunenoir] .dv-search .input{height:30px;padding:0 10px;font-size:12.5px;border-radius:8px;background:var(--sunk);border:1px solid var(--line)}
-[data-style=jaunenoir] .dv-search svg{stroke-width:1.4}
-[data-style=jaunenoir] .dv-top .btns{height:30px;display:inline-flex;align-items:center;gap:6px;padding:0 10px;border-radius:8px;font-size:12.5px;background:var(--sunk);border:1px solid var(--line);color:var(--ink)}
-[data-style=jaunenoir] .dv-top .btns svg{stroke-width:1.4}
-[data-style=jaunenoir] .dv-bell{position:relative;width:30px;justify-content:center;padding:0!important}
-[data-style=jaunenoir] .dv-bell .dv-new-b{position:absolute;top:-5px;right:-5px;margin:0!important;min-width:15px;height:15px;font-size:10px;background:var(--acc);color:var(--accInk)}
-/* panneau principal : un seul cadre, comme les cartes du Dashboard */
-[data-style=jaunenoir] .dv-main,[data-style=jaunenoir] .dv-l-cards .dv-main,[data-style=jaunenoir] .dv-l-tree .dv-main{border:1px solid var(--line);border-radius:var(--r);background:var(--card)}
-[data-style=jaunenoir] .dv-cols,[data-style=jaunenoir] .dv-treeside{background:var(--sunk);border-right:1px solid var(--line);color:var(--ink)}
-[data-style=jaunenoir] .dv-col{border-right:1px solid var(--line)}
-/* lignes de dossiers : gris neutre, sélection discrète + fine barre jaune */
-[data-style=jaunenoir] .dv-it,[data-style=jaunenoir] .dv-treeside .dv-it{color:#B4B5BE;border-left:0;border-radius:10px;font-weight:400}
+/* barre de recherche : simple ligne, trait fin dessous, aucune carte */
+[data-style=jaunenoir] .dv-top{flex-wrap:nowrap;align-items:center;gap:8px;padding:6px 12px;border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent}
+[data-style=jaunenoir] .dv-search{flex:1;max-width:360px;gap:6px}
+[data-style=jaunenoir] .dv-search .input{height:26px;padding:0 8px;font-size:12px;border-radius:5px;background:transparent;border:1px solid var(--line)}
+[data-style=jaunenoir] .dv-search svg{width:13px;height:13px;stroke-width:1.3}
+[data-style=jaunenoir] .dv-top .btns{height:26px;display:inline-flex;align-items:center;gap:5px;padding:0 8px;border-radius:5px;font-size:12px;background:transparent;border:1px solid var(--line);color:var(--ink)}
+[data-style=jaunenoir] .dv-top .btns svg{width:13px;height:13px;stroke-width:1.3}
+[data-style=jaunenoir] .dv-bell{position:relative;width:26px;justify-content:center;padding:0!important}
+[data-style=jaunenoir] .dv-bell .dv-new-b{position:absolute;top:-4px;right:-4px;margin:0!important;min-width:14px;height:14px;font-size:9.5px;background:var(--acc);color:var(--accInk)}
+/* panneau : plus de cadre ni de coins, seulement des traits fins entre les zones */
+[data-style=jaunenoir] .dv-main,[data-style=jaunenoir] .dv-l-cards .dv-main,[data-style=jaunenoir] .dv-l-tree .dv-main{border:0;border-radius:0;background:transparent}
+[data-style=jaunenoir] .dv-cols,[data-style=jaunenoir] .dv-treeside{background:transparent;border-right:1px solid var(--line);color:var(--ink)}
+[data-style=jaunenoir] .dv-col{border-right:1px solid var(--line);width:176px;min-width:176px;flex:0 0 176px;padding:6px;gap:0}
+[data-style=jaunenoir] .dv-col:last-child{border-right:0}
+/* lignes compactes, à angles vifs, sélection = fond plat + trait jaune fin */
+[data-style=jaunenoir] .dv-it,[data-style=jaunenoir] .dv-treeside .dv-it{position:relative;min-height:28px;padding:4px 8px;gap:8px;font-size:13px;line-height:1.2;color:#B4B5BE;border:0;border-radius:3px;font-weight:400;box-shadow:none}
 [data-style=jaunenoir] .dv-it .n{font-weight:400}
 [data-style=jaunenoir] .dv-it:hover,[data-style=jaunenoir] .dv-treeside .dv-it:hover{background:var(--hover);color:var(--ink)}
-[data-style=jaunenoir] .dv-it.on,[data-style=jaunenoir] .dv-treeside .dv-it.on{background:var(--navAct);color:var(--ink);box-shadow:inset 2px 0 0 var(--acc)}
+[data-style=jaunenoir] .dv-it.on,[data-style=jaunenoir] .dv-treeside .dv-it.on{background:var(--navAct);color:var(--ink);box-shadow:none}
+[data-style=jaunenoir] .dv-it.on::before{content:"";position:absolute;left:0;top:0;bottom:0;width:2px;background:var(--acc)}
 [data-style=jaunenoir] .dv-it.on .n{font-weight:500}
-[data-style=jaunenoir] .dv-it .ct,[data-style=jaunenoir] .dv-treeside .dv-it .ct{background:var(--chip);color:var(--muted)}
-[data-style=jaunenoir] .dv-it .ch{color:var(--muted)}
-[data-style=jaunenoir] .dv-fi path:first-child{fill:#8E909A}
-[data-style=jaunenoir] .dv-it.on .dv-fi path:first-child{fill:#D9D9DE}
-[data-style=jaunenoir] .dv-add,[data-style=jaunenoir] .dv-treeside .dv-add{color:var(--muted);font-size:12.5px}
+[data-style=jaunenoir] .dv-it .ct,[data-style=jaunenoir] .dv-treeside .dv-it .ct{background:transparent;color:var(--muted);padding:0;font-size:11.5px;min-width:0}
+[data-style=jaunenoir] .dv-it .ch{color:var(--muted);font-size:12px}
+[data-style=jaunenoir] .dv-fi{width:15px;height:15px}
+[data-style=jaunenoir] .dv-fi path:first-child{fill:#7E808A}
+[data-style=jaunenoir] .dv-it.on .dv-fi path:first-child{fill:#C9CAD1}
+[data-style=jaunenoir] .dv-av{width:20px;height:20px;border-radius:4px}
+[data-style=jaunenoir] .dv-av.ag{border-radius:4px}
+[data-style=jaunenoir] .dv-add,[data-style=jaunenoir] .dv-treeside .dv-add{min-height:26px;padding:4px 8px;color:var(--muted);font-size:12px;border-radius:3px}
 [data-style=jaunenoir] .dv-add:hover{background:var(--hover);color:var(--ink)}
-/* barre du chemin, boutons et vignettes */
-[data-style=jaunenoir] .dv-bar{border-bottom:1px solid var(--line)}
+/* barre du chemin et boutons */
+[data-style=jaunenoir] .dv-bar{padding:6px 12px;border-bottom:1px solid var(--line)}
+[data-style=jaunenoir] .dv-crumb{font-size:12.5px}
 [data-style=jaunenoir] .dv-crumb button.last,[data-style=jaunenoir] .dv-crumb .last{color:var(--ink)}
-[data-style=jaunenoir] .dv-bar .btns,[data-style=jaunenoir] .dv-acts .btns{height:30px;border-radius:8px;font-size:12.5px;background:var(--sunk);border:1px solid var(--line);color:var(--ink)}
-[data-style=jaunenoir] .dv-th{border-radius:10px;border:1px solid var(--line)}
-[data-style=jaunenoir] .dv-tile:hover .dv-th{border-color:#4A4B55;box-shadow:none;transform:none}
+[data-style=jaunenoir] .dv-cnt{font-size:12px}
+[data-style=jaunenoir] .dv-bar .btns,[data-style=jaunenoir] .dv-acts .btns{height:26px;padding:0 9px;border-radius:5px;font-size:12px;background:transparent;border:1px solid var(--line);color:var(--ink)}
+/* vignettes : angles quasi droits, aucune ombre, grille serrée */
+[data-style=jaunenoir] .dv-grid{gap:6px;padding:8px 12px 12px;grid-template-columns:repeat(auto-fill,minmax(var(--tw,128px),1fr))}
+[data-style=jaunenoir] .dv-th{border-radius:4px;border:1px solid var(--line)}
+[data-style=jaunenoir] .dv-nm{border-radius:0 0 4px 4px}
+[data-style=jaunenoir] .dv-tile:hover .dv-th{border-color:#555761;box-shadow:none;transform:none}
 [data-style=jaunenoir] .dv-tile.sel .dv-th{outline:2px solid var(--acc);outline-offset:-1px}
-[data-style=jaunenoir] .dv-bub,[data-style=jaunenoir] .dv-sech,[data-style=jaunenoir] .dv-sech.loose{border-color:var(--line);background:transparent}
-[data-style=jaunenoir] .dv-bub.drop,[data-style=jaunenoir] .dv-pane.over .dv-scroll{outline:1.5px dashed var(--acc);background:color-mix(in srgb,var(--acc) 5%,transparent);box-shadow:none}
-[data-style=jaunenoir] .dv-sech .dot{background:#8E909A}
-[data-style=jaunenoir] .dv-chip,[data-style=jaunenoir] .dv-sec{background:var(--sunk);border:1px solid var(--line);color:#B4B5BE}
+[data-style=jaunenoir] .dv-ck{border-radius:4px}
+/* groupes de médias : sections à plat séparées par un trait, plus de bulles */
+[data-style=jaunenoir] .dv-bub{margin:0;border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent}
+[data-style=jaunenoir] .dv-bub .dv-sech,[data-style=jaunenoir] .dv-sech,[data-style=jaunenoir] .dv-sech.loose{padding:6px 12px 0;border:0;border-radius:0;background:transparent}
+[data-style=jaunenoir] .dv-bub .dv-grid{padding:6px 12px 10px}
+[data-style=jaunenoir] .dv-bub.drop,[data-style=jaunenoir] .dv-pane.over .dv-scroll{outline:1.5px dashed var(--acc);outline-offset:-3px;border-radius:0;background:color-mix(in srgb,var(--acc) 5%,transparent);box-shadow:none}
+[data-style=jaunenoir] .dv-pane.over{outline:0}
+[data-style=jaunenoir] .dv-sech .dot{background:#8E909A;border-radius:1px}
+[data-style=jaunenoir] .dv-chip,[data-style=jaunenoir] .dv-sec{background:transparent;border:1px solid var(--line);border-radius:4px;color:#B4B5BE}
 [data-style=jaunenoir] .dv-chip.on,[data-style=jaunenoir] .dv-sec.on{background:var(--navAct);color:var(--ink);border-color:var(--acc)}
-[data-style=jaunenoir] .dv-card{background:var(--sunk);border:1px solid var(--line)}
+[data-style=jaunenoir] .dv-card{background:transparent;border:1px solid var(--line);border-radius:6px}
+[data-style=jaunenoir] .dv-hint,[data-style=jaunenoir] .dv-empty{font-size:12.5px;padding:36px 16px}
+[data-style=jaunenoir] .dv-menu{border-radius:6px;padding:4px}[data-style=jaunenoir] .dv-menu button{border-radius:4px;padding:6px 10px;font-size:12.5px}
+[data-style=jaunenoir] .dv-tray{border-radius:6px}
 [data-style=jaunenoir] .dv *{scrollbar-width:thin;scrollbar-color:#3A3B43 transparent}
 }
 </style>
