@@ -1221,6 +1221,12 @@ html.desk .rail{padding-top:56px!important}
 [data-style=jaunenoir] .dv-card{background:var(--sunk);border:1px solid var(--line)}
 [data-style=jaunenoir] .dv *{scrollbar-width:thin;scrollbar-color:#3A3B43 transparent}
 }
+/* Drive : sélection = crochet jaune d'épaisseur uniforme, angles un peu moins ronds */
+@media(min-width:761px){
+[data-style=jaunenoir] .dv-it,[data-style=jaunenoir] .dv-treeside .dv-it{position:relative;border-radius:8px}
+[data-style=jaunenoir] .dv-it.on,[data-style=jaunenoir] .dv-treeside .dv-it.on{box-shadow:none}
+[data-style=jaunenoir] .dv-it.on::before{content:"";position:absolute;left:0;top:0;bottom:0;width:12px;box-sizing:border-box;border:2px solid var(--acc);border-right:0;border-radius:8px 0 0 8px;pointer-events:none;background:none}
+}
 </style>
 </head>
 <body>
