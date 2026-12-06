@@ -153,7 +153,7 @@ const POLISH_JS = `(function(){
       }
       document.querySelectorAll('span,div,i,b').forEach((el) => {
         const r = el.getBoundingClientRect(); if (r.width < 8 || r.width > 40 || r.height > 30) return;
-        const t = (el.textContent || '').trim(); if (!t || t.length > 3 || el.children.length) return;
+        const t = (el.textContent || '').trim(); if (!t || t.length > 3 || el.children.length > 1) return;
         const m = getComputedStyle(el).backgroundColor.match(/\\d+/g); if (!m) return;
         const mx = Math.max(+m[0], +m[1], +m[2]), mn = Math.min(+m[0], +m[1], +m[2]); if (mx - mn > 90 && !(+m[0] > 200 && +m[1] > 200)) { el.style.setProperty('background', '#fff', 'important'); el.style.setProperty('color', '#111', 'important'); }
       });
