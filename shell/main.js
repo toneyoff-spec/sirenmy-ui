@@ -179,8 +179,8 @@ function layout() {
     ? { x: Math.max(0, Math.round(embedRect.x)), y: Math.max(0, Math.round(embedRect.y)), width: Math.max(0, Math.round(embedRect.width)), height: Math.max(0, Math.round(embedRect.height)) }
     : { x: cfg.SIDEBAR_W, y: 0, width: Math.max(0, w - cfg.SIDEBAR_W), height: h };
   for (const [id, v] of views) {
-    v.view.setBounds(id === activeId ? b : { x: -7000, y: 0, width: Math.max(900, w - 300), height: Math.max(600, h - 100) });
-    if (id === activeId && embedRect) {
+    v.view.setBounds(id === activeId && !v.gate ? b : { x: -7000, y: 0, width: Math.max(900, w - 300), height: Math.max(600, h - 100) });
+    if (id === activeId && !v.gate && embedRect) {
       try { v.view.setBorderRadius(0); } catch (e) {}
       try { const z = Math.min(1, Math.max(0.55, b.width / 1380)); if (Math.abs((v.zoom || 0) - z) > 0.02) { v.zoom = z; v.view.webContents.setZoomFactor(z); } } catch (e) {}
     }
@@ -223,10 +223,26 @@ async function injectCookies(ses, s) {
     await ses.cookies.set({ url: cfg.MYM_ORIGIN, name, value, path: '/', secure: true, sameSite: 'lax', expirationDate: exp });
   }
 }
+// Évite l'affichage fugace de la page de connexion MYM : la fenêtre du compte reste hors écran
+// tant que la page n'est pas chargée et ne montre pas de formulaire de connexion (7 s max, puis on l'affiche quand même).
+function gate(rec) {
+  rec.gate = true;
+  const tok = (rec.gateTok = (rec.gateTok || 0) + 1);
+  const t0 = Date.now();
+  const step = async () => {
+    if (rec.gateTok !== tok || views.get(String(rec.acc.id)) !== rec) return;
+    let login = false;
+    try { login = await rec.view.webContents.executeJavaScript("!!document.querySelector('input[type=password]')"); } catch (e) {}
+    const ready = rec.info.state === 'chargé' || rec.info.state === 'échec';
+    if ((ready && !login) || Date.now() - t0 > 7000) { rec.gate = false; layout(); return; }
+    setTimeout(step, 150);
+  };
+  step();
+}
 async function openAccount(acc, { force = false, preload = false } = {}) {
   const id = String(acc.id);
   let rec = views.get(id);
-  if (rec && !force) { if (preload) return { reused: true }; activeId = id; layout(); rec.view.webContents.focus(); return { reused: true }; }
+  if (rec && !force) { if (preload) return { reused: true }; activeId = id; gate(rec); layout(); rec.view.webContents.focus(); return { reused: true }; }
   if (rec) { win.contentView.removeChildView(rec.view); rec.view.webContents.close(); views.delete(id); }
 
   const partition = 'persist:mym-' + id;
@@ -266,7 +282,7 @@ async function openAccount(acc, { force = false, preload = false } = {}) {
     wc.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html)).catch(() => {});
   });
   views.set(id, { view, acc, info });
-  if (!preload) activeId = id;
+  if (!preload) { activeId = id; gate(views.get(id)); }
   layout();
   view.webContents.loadURL(cfg.MYM_HOME).catch(() => {});
   return { reused: false };
