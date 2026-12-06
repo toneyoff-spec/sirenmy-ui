@@ -343,6 +343,7 @@ handle('embed:rect', async ({ rect }) => { embedRect = rect || null; layout(); r
 handle('embed:info', async () => { const r = views.get(String(activeId)); return r ? r.info : null; });
 handle('embed:hide', async () => { activeId = null; embedRect = null; layout(); return true; });
 handle('sql', async ({ q }) => { await authReady; return await rpc('app_sql', { q }); });
+handle('drive:token', async () => { await authReady; return await token(); });
 handle('ui:version', async () => uiVersion);
 handle('view:hide', async () => { activeId = null; layout(); return true; });
 

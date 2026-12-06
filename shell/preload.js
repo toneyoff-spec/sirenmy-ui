@@ -14,6 +14,7 @@ contextBridge.exposeInMainWorld('sirenmy', {
   sql: (q) => call('sql', { q }),
   embedInfo: () => call('embed:info'),
   embedHide: () => call('embed:hide'),
+  driveToken: () => call('drive:token'),
   uiVersion: () => call('ui:version'),
   platform: process.platform,
 });
