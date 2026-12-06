@@ -1227,6 +1227,10 @@ html.desk .rail{padding-top:56px!important}
 [data-style=jaunenoir] .dv-it.on,[data-style=jaunenoir] .dv-treeside .dv-it.on{box-shadow:none}
 [data-style=jaunenoir] .dv-it.on::before{content:"";position:absolute;left:0;top:0;bottom:0;width:12px;box-sizing:border-box;border:2px solid var(--acc);border-right:0;border-radius:8px 0 0 8px;pointer-events:none;background:none}
 }
+/* Drive : sélection = simple trait jaune droit (plus de crochet courbe) */
+@media(min-width:761px){
+[data-style=jaunenoir] .dv-it.on::before{left:3px;top:7px;bottom:7px;width:2px;border:0;border-radius:0;background:var(--acc)}
+}
 </style>
 </head>
 <body>
