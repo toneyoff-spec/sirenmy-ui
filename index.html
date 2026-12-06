@@ -1105,6 +1105,10 @@ html[data-style] body{font-family:Inter,system-ui,sans-serif;font-weight:400;-we
 .app.full .body:has(.card[aria-label="Vue d’ensemble"]) .kpis.kpis .kt-v{font-size:23px}
 .app.full .body:has(.card[aria-label="Vue d’ensemble"]) .kpis.kpis .hr-a{font-size:13px}
 }
+/* Même mise en page que l'app dans les fenêtres moyennes (≥ 761px) */
+@media(min-width:761px) and (max-width:1100px){
+.app.full .s4{grid-column:span 4}.app.full .s5{grid-column:span 5}.app.full .s6{grid-column:span 6}.app.full .s7{grid-column:span 7}.app.full .s8{grid-column:span 8}
+}
 </style>
 </head>
 <body>
