@@ -1634,6 +1634,11 @@ button.am-resrow:hover{border-color:var(--acc)}.am-resrow b{flex:none}.am-resrow
 .su-t .a1{border-left:1px solid color-mix(in srgb,var(--ink) 22%,transparent)}
 .su-t tr.su-r:hover td.au{background:color-mix(in srgb,var(--ink) 8%,transparent)}
 .su-t th.au{font-size:10.5px;font-variant-numeric:normal}
+/* barre du haut : onglet actif sans « bouton » — texte plus clair + fin trait droit dessous */
+.app.full .pg-tab,[data-style] .app.full .pg-tab{border-radius:0;background:transparent!important;box-shadow:none!important;padding:6px 10px 7px;position:relative}
+.app.full .pg-tab:hover{background:transparent!important;color:var(--ink)}
+.app.full .pg-tab.on,[data-style] .app.full .pg-tab.on{background:transparent!important;box-shadow:none!important;color:var(--ink)!important;font-weight:500}
+.app.full .pg-tab.on::after{content:"";position:absolute;left:10px;right:10px;bottom:0;height:1.5px;background:var(--acc);border-radius:1px}
 </style>
 </head>
 <body>
