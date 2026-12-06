@@ -958,6 +958,27 @@ html.desk .rail{padding-top:44px!important}
 .app.full.mymp .mys .myc.exp .myc-av>.myc-b1{display:none!important}
 .app.full.mymp .mys .myc.exp .myc-i .myc-b2{display:inline-flex!important;position:static!important;margin-left:auto;flex:none;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 6px!important;border-radius:99px!important;background:var(--ink)!important;color:var(--bg)!important;font-size:11px!important;font-weight:700}
 .app.full.mymp .mys .myc:not(.exp) .myc-b2{display:none!important}
+
+/* ===== Couleur façon Infloww : sélection teintée de l'accent du thème, colonne plus étroite ===== */
+.app.full.mymp .mys:has(.myc.exp){grid-template-columns:172px minmax(0,1fr)!important}
+.app.full.mymp .mys .myc{background:color-mix(in srgb,var(--acc) 5%,var(--card))!important}
+.app.full.mymp .mys .myc .myc-i.myc-i.on{background:color-mix(in srgb,var(--acc) 18%,var(--card))!important}
+.app.full.mymp .mys .myc .myc-i.myc-i:hover:not(.on){background:color-mix(in srgb,var(--acc) 9%,var(--card))!important}
+.app.full.mymp .mys .myc .myc-i.on .myc-n b{color:var(--acc)}
+.app.full.mymp .mys .myc.exp .myc-all{color:var(--acc)}
+.app.full.mymp .mys .myc.exp .myc-all::after{border-color:var(--acc)}
+.app.full.mymp .mys .myc-tg{color:var(--acc)}
+.app.full.mymp .mys .myc-add{color:var(--acc);border:1px solid color-mix(in srgb,var(--acc) 35%,var(--line))!important;background:var(--card)!important}
+.app.full.mymp .mys .myc.exp .myc-add{color:var(--acc);border:0!important;border-top:1px solid var(--line)!important;background:transparent!important}
+.app.full.mymp .mys .myc.exp .myc-h{padding:0 8px!important;gap:6px;height:48px}
+.app.full.mymp .mys .myc.exp .myc-s{height:32px;padding:0 9px;font-size:13px}
+.app.full.mymp .mys .myc-tg{width:32px;height:32px}
+.app.full.mymp .mys .myc.exp .myc-all{height:42px;padding:0 12px;font-size:13.5px}
+.app.full.mymp .mys .myc.exp .myc-i.myc-i{gap:9px;padding:0 10px!important;height:56px}
+.app.full.mymp .mys .myc.exp .myc-av>.av,.app.full.mymp .mys .myc.exp .myc-av>img,.app.full.mymp .mys .myc.exp .myc-av>span:not(.myc-b){width:34px!important;height:34px!important}
+.app.full.mymp .mys .myc.exp .myc-n b{font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.app.full.mymp .mys .myc.exp .myc-n .s{font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.app.full.mymp .mys .myc.exp .myc-add{height:44px;padding:0 12px!important;font-size:13px}
 </style>
 </head>
 <body>
