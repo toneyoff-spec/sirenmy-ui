@@ -147,8 +147,7 @@ const POLISH_JS = `(function(){
         document.body.style.setProperty('background', c, 'important');
         for (let e = best; e && e !== document.documentElement; e = e.parentElement) {
           e.style.setProperty('border-radius', '0', 'important');
-          if (e !== best) { e.style.setProperty('background', c, 'important'); e.style.setProperty('padding', '0', 'important'); }
-          e.style.setProperty('margin', '0', 'important');
+          if (e !== best) { e.style.setProperty('background', c, 'important'); }
         }
       }
       document.querySelectorAll('span,div,i,b').forEach((el) => {
