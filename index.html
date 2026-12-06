@@ -930,6 +930,34 @@ html.desk .rail{padding-top:44px!important}
 .app.full.mymp .mys .mys-b,.app.full.mymp .mys .dp-embed{background:var(--card)!important;border-radius:0!important;height:100%}
 .app.full.mymp .mys .myc-av>.myc-b{width:auto!important;height:auto!important;min-width:16px;box-sizing:border-box;text-align:center;border-radius:8px!important;position:absolute!important;top:-6px!important;right:-8px!important;left:auto!important;bottom:auto!important;font-size:10.5px!important;padding:1px 5px!important;z-index:2}
 .app.full.mymp .mys .myc-i{overflow:visible}
+
+/* ===== Colonne créatrices : exactement comme Infloww (bandes pleine largeur, bords à bords) ===== */
+.app.full.mymp .mys{grid-template-columns:64px minmax(0,1fr)!important}
+.app.full.mymp .mys:has(.myc.exp){grid-template-columns:264px minmax(0,1fr)!important}
+.app.full.mymp .mys .myc{background:var(--card)!important;padding:0!important;gap:0!important;align-items:stretch!important;border-right:1px solid var(--line)!important;overflow:hidden;display:flex;flex-direction:column}
+.app.full.mymp .mys .myc-h{display:flex!important;flex-direction:row!important;align-items:center;justify-content:center;gap:8px;height:52px;flex:none;padding:0 10px!important;box-sizing:border-box;width:100%;border:0!important;border-bottom:1px solid var(--line)!important}
+.app.full.mymp .mys .myc.exp .myc-h{justify-content:flex-start}
+.app.full.mymp .mys .myc-tg{order:2;flex:none;width:34px;height:34px;border:1px solid var(--line);background:var(--card);border-radius:9px;color:var(--muted)}
+.app.full.mymp .mys .myc:not(.exp) .myc-tg{border-color:transparent;background:transparent}
+.app.full.mymp .mys .myc.exp .myc-s{order:1;display:block!important;flex:1 1 auto;min-width:0;width:auto!important;height:34px;padding:0 12px;font-size:13.5px;background:var(--card)!important;border:1px solid var(--line)!important;border-radius:9px}
+.app.full.mymp .mys .myc.exp .myc-all{display:flex!important;align-items:center;justify-content:space-between;height:46px;flex:none;padding:0 16px;margin:0;border-bottom:1px solid var(--line);font-size:14px;font-weight:600;color:var(--ink)}
+.app.full.mymp .mys .myc.exp .myc-all::after{content:'';width:7px;height:7px;border-right:1.6px solid var(--muted);border-bottom:1.6px solid var(--muted);transform:rotate(45deg) translate(-2px,-2px)}
+.app.full.mymp .mys .myc-l{display:flex!important;flex-direction:column!important;align-items:stretch!important;gap:0!important;padding:0!important;flex:0 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden}
+.app.full.mymp .mys .myc .myc-i.myc-i{display:flex!important;flex-direction:row;align-items:center;justify-content:center;width:100%!important;height:62px;flex:none;margin:0!important;padding:0!important;border:0!important;border-radius:0!important;background:transparent!important;box-shadow:none!important;position:relative}
+.app.full.mymp .mys .myc .myc-i.myc-i:hover{background:var(--hover)!important}
+.app.full.mymp .mys .myc .myc-i.myc-i.on{background:var(--navAct)!important}
+.app.full.mymp .mys .myc.exp .myc-i.myc-i{justify-content:flex-start;gap:12px;padding:0 16px!important;height:66px}
+.app.full.mymp .mys .myc-av{position:relative;display:flex;flex:none}
+.app.full.mymp .mys .myc-av>.av,.app.full.mymp .mys .myc-av>img,.app.full.mymp .mys .myc-av>span:not(.myc-b){width:40px!important;height:40px!important;border-radius:10px!important}
+.app.full.mymp .mys .myc-av>.myc-b{top:-5px!important;right:-8px!important}
+.app.full.mymp .mys .myc.exp .myc-n{flex:1;min-width:0;text-align:left}
+.app.full.mymp .mys .myc.exp .myc-b2{margin-left:auto;flex:none}
+.app.full.mymp .mys .myc-add{flex:none;align-self:center!important;margin:12px 0 0!important;width:34px!important;height:34px;border-radius:50%!important}
+.app.full.mymp .mys .myc.exp .myc-add{align-self:stretch!important;width:auto!important;height:50px;margin:0!important;padding:0 16px!important;border:0!important;border-top:1px solid var(--line)!important;border-radius:0!important;background:transparent!important;justify-content:flex-start;font-size:13.5px;font-weight:600}
+
+.app.full.mymp .mys .myc.exp .myc-av>.myc-b1{display:none!important}
+.app.full.mymp .mys .myc.exp .myc-i .myc-b2{display:inline-flex!important;position:static!important;margin-left:auto;flex:none;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 6px!important;border-radius:99px!important;background:var(--ink)!important;color:var(--bg)!important;font-size:11px!important;font-weight:700}
+.app.full.mymp .mys .myc:not(.exp) .myc-b2{display:none!important}
 </style>
 </head>
 <body>
