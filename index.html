@@ -1123,6 +1123,13 @@ html[data-style] body{font-family:Inter,system-ui,sans-serif;font-weight:400;-we
 [data-style=jaunenoir] .card svg path[fill="var(--acc)"]{fill-opacity:.07}
 [data-style=jaunenoir] .card svg rect[rx="2"]{fill-opacity:.72}
 [data-style=jaunenoir] .pg-hd .pg-tab,[data-style=jaunenoir] .per .seg button{font-weight:500}
+/* Jaune noir : panneau encadré à l'identique sur les 4 côtés (comme Fansquare) */
+@media(min-width:761px){
+[data-style=jaunenoir] .app.full,[data-style=jaunenoir] .app.full .main,[data-style=jaunenoir] .app.full .rail,[data-style=jaunenoir] .app.full .head{background:var(--bg)!important}
+[data-style=jaunenoir] .app.full .rail{border:0!important}
+[data-style=jaunenoir] .app.full .body{margin:0 10px 10px 4px!important;border:1px solid var(--line)!important;border-radius:14px!important;background:var(--bg)!important;overflow-y:auto;overflow-x:hidden}
+[data-style=jaunenoir] .app.full .pg-hd{border-radius:0!important}
+}
 </style>
 </head>
 <body>
