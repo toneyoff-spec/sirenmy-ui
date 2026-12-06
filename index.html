@@ -1130,6 +1130,18 @@ html[data-style] body{font-family:Inter,system-ui,sans-serif;font-weight:400;-we
 [data-style=jaunenoir] .app.full .body{margin:0 10px 10px 4px!important;border:1px solid var(--line)!important;border-radius:14px!important;background:var(--bg)!important;overflow-y:auto;overflow-x:hidden}
 [data-style=jaunenoir] .app.full .pg-hd{border-radius:0!important}
 }
+/* Dashboard : "Moyenne par jour" toujours sous le chiffre, libellé plus petit en haut à gauche */
+@media(min-width:900px){
+.app.full .body:has(.card[aria-label="Vue d’ensemble"]) .kpis.kpis>.hero .hr-a{flex:0 0 100%;margin-top:2px}
+.app.full .body:has(.card[aria-label="Vue d’ensemble"]) .kpis.kpis>.hero .hr-l{font-size:10px!important;letter-spacing:.07em;gap:5px;align-self:flex-start}
+.app.full .body:has(.card[aria-label="Vue d’ensemble"]) .kpis.kpis>.hero .hr-l svg{width:12px!important;height:12px!important}
+.app.full .body:has(.card[aria-label="Vue d’ensemble"]) .kpis.kpis .kt-l{font-size:10px}
+}
+/* Jaune noir : mêmes espaces partout entre le cadre et les sections */
+@media(min-width:761px){
+[data-style=jaunenoir] .app.full .body{margin:0 10px 10px 10px!important;padding:0 12px 12px!important;gap:12px!important}
+[data-style=jaunenoir] .app.full .body>.pg-hd{margin:0 -12px!important}
+}
 </style>
 </head>
 <body>
