@@ -179,7 +179,7 @@ function layout() {
     ? { x: Math.max(0, Math.round(embedRect.x)), y: Math.max(0, Math.round(embedRect.y)), width: Math.max(0, Math.round(embedRect.width)), height: Math.max(0, Math.round(embedRect.height)) }
     : { x: cfg.SIDEBAR_W, y: 0, width: Math.max(0, w - cfg.SIDEBAR_W), height: h };
   for (const [id, v] of views) {
-    v.view.setBounds(id === activeId ? b : { x: 0, y: 0, width: 0, height: 0 });
+    v.view.setBounds(id === activeId ? b : { x: -7000, y: 0, width: Math.max(900, w - 300), height: Math.max(600, h - 100) });
     if (id === activeId && embedRect) {
       try { v.view.setBorderRadius(0); } catch (e) {}
       try { const z = Math.min(1, Math.max(0.55, b.width / 1380)); if (Math.abs((v.zoom || 0) - z) > 0.02) { v.zoom = z; v.view.webContents.setZoomFactor(z); } } catch (e) {}
@@ -223,10 +223,10 @@ async function injectCookies(ses, s) {
     await ses.cookies.set({ url: cfg.MYM_ORIGIN, name, value, path: '/', secure: true, sameSite: 'lax', expirationDate: exp });
   }
 }
-async function openAccount(acc, { force = false } = {}) {
+async function openAccount(acc, { force = false, preload = false } = {}) {
   const id = String(acc.id);
   let rec = views.get(id);
-  if (rec && !force) { activeId = id; layout(); rec.view.webContents.focus(); return { reused: true }; }
+  if (rec && !force) { if (preload) return { reused: true }; activeId = id; layout(); rec.view.webContents.focus(); return { reused: true }; }
   if (rec) { win.contentView.removeChildView(rec.view); rec.view.webContents.close(); views.delete(id); }
 
   const partition = 'persist:mym-' + id;
@@ -266,7 +266,8 @@ async function openAccount(acc, { force = false } = {}) {
     wc.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html)).catch(() => {});
   });
   views.set(id, { view, acc, info });
-  activeId = id; layout();
+  if (!preload) activeId = id;
+  layout();
   view.webContents.loadURL(cfg.MYM_HOME).catch(() => {});
   return { reused: false };
 }
@@ -282,12 +283,14 @@ handle('auth:restore', async () => {
   const rt = loadRefresh();
   if (!rt) return { signedIn: false };
   try { setAuth(await sb('/auth/v1/token?grant_type=refresh_token', { body: { refresh_token: rt } })); } catch (e) { auth = null; saveAuth(); return { signedIn: false }; }
+  warmup();
   return { signedIn: true, role: await whoami() };
 });
 handle('auth:login', async ({ email, password }) => {
   setAuth(await sb('/auth/v1/token?grant_type=password', { body: { email, password } }));
   let role = await whoami();
   if (!role) { try { await rpc('app_claim_admin'); role = await whoami(); } catch (e) {} }
+  warmup();
   return { signedIn: true, role };
 });
 handle('auth:signup', async ({ email, password }) => {
@@ -297,8 +300,19 @@ handle('auth:signup', async ({ email, password }) => {
 });
 handle('auth:logout', async () => {
   for (const [, v] of views) { try { win.contentView.removeChildView(v.view); v.view.webContents.close(); } catch (e) {} }
-  views.clear(); activeId = null; auth = null; saveAuth(); return true;
+  views.clear(); activeId = null; warmed = false; auth = null; saveAuth(); return true;
 });
+let warmed = false;
+async function warmup() {
+  if (warmed || !win) return;
+  try {
+    const rows = await rpc('app_accounts');
+    const list = (rows || []).map((r) => (r && r.id !== undefined ? r : null)).filter((r) => r && r.status !== 'disabled');
+    if (!list.length) return;
+    warmed = true;
+    for (const r of list) { try { await openAccount({ id: r.id, label: r.label || r.pseudo, proxy: r.proxy || null }, { preload: true }); } catch (e) {} }
+  } catch (e) { /* pas encore identifié : on réessaiera après la connexion */ }
+}
 handle('accounts:list', async () => {
   const rows = await rpc('app_accounts');
   return (rows || []).map((r) => ({ ...r, open: views.has(String(r.id)) }));
@@ -320,6 +334,7 @@ let authReady = Promise.resolve();
 app.whenReady().then(() => {
   authReady = (async () => { try { const rt = loadRefresh(); if (rt) setAuth(await sb('/auth/v1/token?grant_type=refresh_token', { body: { refresh_token: rt } })); } catch (e) {} })();
   createWindow();
+  authReady.then(() => setTimeout(warmup, 1500));
   pollUpdates(); setInterval(pollUpdates, 10000);
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 });
