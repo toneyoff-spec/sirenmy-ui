@@ -82,7 +82,7 @@ async function checkUI(j) {
     fs.writeFileSync(path.join(dir, 'index.html'), html, 'utf8');
     fs.writeFileSync(path.join(uiRoot(), 'current.json'), JSON.stringify({ version: String(j.version) }));
     uiVersion = String(j.version);
-    if (win) win.loadFile(path.join(dir, 'index.html'));
+    setTimeout(() => { try { app.relaunch(); } catch (e) {} app.exit(0); }, 400);
   } catch (e) {}
 }
 
