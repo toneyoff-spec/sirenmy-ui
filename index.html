@@ -1027,6 +1027,26 @@ html[data-style] body{font-family:Inter,system-ui,sans-serif;font-weight:400;-we
 /* MYM : bandeau identique */
 .app.full.mymp .mys-hd b{font-weight:600}
 .app.full.mymp .myc-b{display:none!important}
+/* Dashboard : bandeau KPI compact sur une seule ligne */
+@media(min-width:900px){
+.app.full .card[aria-label="Vue d’ensemble"]{padding:8px 12px 10px;gap:8px}
+.app.full .card[aria-label="Vue d’ensemble"] .ch.ovh{margin:0;min-height:0;padding:0}
+.app.full .card[aria-label="Vue d’ensemble"] .ovt h2{font-size:14px}
+.app.full .card[aria-label="Vue d’ensemble"] .ovt button{width:28px!important;height:28px!important}
+.app.full .card[aria-label="Vue d’ensemble"] .ovt button img,.app.full .card[aria-label="Vue d’ensemble"] .ovt button>*{max-width:28px;max-height:28px}
+.app.full .kpis.kpis{display:grid;grid-template-columns:minmax(0,1.35fr) repeat(4,minmax(0,1fr));grid-template-rows:auto;gap:0;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--card);align-items:stretch}
+.app.full .kpis.kpis>.inner{grid-row:auto;border:0;border-left:1px solid var(--line);border-radius:0;margin:0;padding:10px 16px;gap:4px;min-height:0;background:transparent;justify-content:center}
+.app.full .kpis.kpis>.hero{border-left:0;padding:10px 18px;gap:2px;background:var(--card)}
+.app.full .kpis.kpis .hr-l{font-size:11px;gap:6px}
+.app.full .kpis.kpis .hr-l svg{width:14px;height:14px}
+.app.full .kpis.kpis .hr-v{font-size:26px;line-height:1.05}
+.app.full .kpis.kpis .hr-a{font-size:12px}
+.app.full .kpis.kpis .kt-h{gap:8px}
+.app.full .kpis.kpis .kt-ic{width:22px;height:22px;border-radius:99px}
+.app.full .kpis.kpis .kt-ic svg{width:12px;height:12px}
+.app.full .kpis.kpis .kt-l{font-size:10.5px}
+.app.full .kpis.kpis .kt-v{font-size:19px;line-height:1.1}
+}
 </style>
 </head>
 <body>
