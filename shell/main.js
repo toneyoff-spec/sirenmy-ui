@@ -143,7 +143,7 @@ const POLISH_JS = `(function(){
       });
       if (best) {
         const c = getComputedStyle(best).backgroundColor;
-        document.documentElement.style.setProperty('background', c, 'important');
+        document.documentElement.style.setProperty('background', c, 'important'); document.documentElement.style.setProperty('clip-path', 'inset(0 round 18px 0 0 0)', 'important');
         document.body.style.setProperty('background', c, 'important');
         for (let e = best; e && e !== document.documentElement; e = e.parentElement) {
           e.style.setProperty('border-radius', '0', 'important');
@@ -155,7 +155,7 @@ const POLISH_JS = `(function(){
         const r = el.getBoundingClientRect(); if (r.width < 8 || r.width > 40 || r.height > 30) return;
         const t = (el.textContent || '').trim(); if (!t || t.length > 3 || el.children.length) return;
         const m = getComputedStyle(el).backgroundColor.match(/\\d+/g); if (!m) return;
-        if (+m[2] > 170 && +m[2] > +m[0] + 50 && +m[2] > +m[1] + 20) { el.style.setProperty('background', '#fff', 'important'); el.style.setProperty('color', '#111', 'important'); }
+        const mx = Math.max(+m[0], +m[1], +m[2]), mn = Math.min(+m[0], +m[1], +m[2]); if (mx - mn > 90 && !(+m[0] > 200 && +m[1] > 200)) { el.style.setProperty('background', '#fff', 'important'); el.style.setProperty('color', '#111', 'important'); }
       });
     } catch (e) {}
   };
@@ -235,6 +235,7 @@ async function openAccount(acc, { force = false } = {}) {
   }
 
   const view = new WebContentsView({ webPreferences: { session: ses, contextIsolation: true, nodeIntegration: false, sandbox: true } });
+  try { view.setBackgroundColor('#00000000'); } catch (e) {}
   win.contentView.addChildView(view);
   view.webContents.setWindowOpenHandler(({ url }) => { if (/^https:\/\/([^/]+\.)?mym\.fans\//.test(url)) { view.webContents.loadURL(url); } else { shell.openExternal(url); } return { action: 'deny' }; });
   const wc = view.webContents;
