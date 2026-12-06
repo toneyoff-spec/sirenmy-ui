@@ -1164,6 +1164,11 @@ html[data-style] body{font-family:Inter,system-ui,sans-serif;font-weight:400;-we
 .rc-v .cur{font-size:.42em;font-weight:600;color:var(--muted);vertical-align:top;position:relative;top:.2em;margin-left:3px}
 /* App installée : le bandeau Dashboard démarre au niveau du premier bouton de la barre (sous les pastilles macOS) */
 html.desk .app.full .body{margin-top:44px!important}
+/* Jaune noir : page MYM sans cadre en double ni espace inutile autour */
+@media(min-width:761px){
+[data-style=jaunenoir] .app.full.mymp .body{padding:0!important;gap:0!important}
+[data-style=jaunenoir] .app.full.mymp .mys{border:0!important;border-radius:0!important}
+}
 </style>
 </head>
 <body>
