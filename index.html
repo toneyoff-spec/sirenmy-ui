@@ -1095,6 +1095,16 @@ html[data-style] body{font-family:Inter,system-ui,sans-serif;font-weight:400;-we
 [data-style=jaunenoir] .hr-v{color:var(--ink)}
 [data-style=jaunenoir] .per .seg button.on{background:#F9D342;color:#17171A}
 [data-style=jaunenoir] .kt-ic.tn-tag,[data-style=jaunenoir] .kt-ic.tn-click,[data-style=jaunenoir] .kt-ic.tn-upload,[data-style=jaunenoir] .kt-ic.tn-clock,[data-style=jaunenoir] .kt-ic.tn-user{background:rgba(249,211,66,.14);color:#F9D342}
+/* Dashboard : section CA étirée vers le bas */
+@media(min-width:900px){
+.app.full .body:has(.card[aria-label="Vue d’ensemble"]) .card[aria-label="Vue d’ensemble"]{padding:14px 16px 18px;gap:14px}
+.app.full .body:has(.card[aria-label="Vue d’ensemble"]) .kpis.kpis{min-height:128px}
+.app.full .body:has(.card[aria-label="Vue d’ensemble"]) .kpis.kpis>.inner{padding:18px 20px;gap:8px}
+.app.full .body:has(.card[aria-label="Vue d’ensemble"]) .kpis.kpis>.hero{padding:18px 24px;gap:4px;align-content:center}
+.app.full .body:has(.card[aria-label="Vue d’ensemble"]) .kpis.kpis .hr-v{font-size:36px}
+.app.full .body:has(.card[aria-label="Vue d’ensemble"]) .kpis.kpis .kt-v{font-size:23px}
+.app.full .body:has(.card[aria-label="Vue d’ensemble"]) .kpis.kpis .hr-a{font-size:13px}
+}
 </style>
 </head>
 <body>
