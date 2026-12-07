@@ -400,9 +400,11 @@ async function openLinkscale({ rect, url } = {}) {
 }
 handle('ls:show', async ({ rect, url }) => openLinkscale({ rect, url }));
 handle('ls:diag', async () => {
-  const rec = views.get('ls'); if (!rec) return null;
-  const wc = rec.view.webContents; const out = { state: rec.info.state, err: rec.info.err, crashed: wc.isCrashed(), loading: wc.isLoading(), focused: wc.isFocused(), bounds: rec.view.getBounds(), zoom: wc.getZoomFactor(), url: wc.getURL().slice(0, 60), ua: wc.getUserAgent().slice(-40) };
-  try { out.page = JSON.parse(await wc.executeJavaScript('JSON.stringify({vs:document.visibilityState,focus:document.hasFocus(),raf:window.__rafN,w:innerWidth,h:innerHeight})')); } catch (e) { out.page = 'js: ' + e.message; }
+  const rec = views.get('ls'); if (!rec) return { noView: true, views: [...views.keys()].join(',') };
+  const wc = rec.view.webContents; const out = { state: rec.info.state, err: rec.info.err };
+  const t = (k, f) => { try { out[k] = f(); } catch (e) { out[k] = 'ERR ' + String(e.message).slice(0, 40); } };
+  t('loading', () => wc.isLoading()); t('focused', () => wc.isFocused()); t('bounds', () => rec.view.getBounds()); t('zoom', () => wc.getZoomFactor()); t('url', () => wc.getURL().slice(0, 50)); t('active', () => activeId); t('winFocus', () => win && win.isFocused()); t('visible', () => win && win.isVisible());
+  try { out.page = JSON.parse(await wc.executeJavaScript('JSON.stringify({vs:document.visibilityState,focus:document.hasFocus(),raf:window.__rafN,w:innerWidth,h:innerHeight})')); } catch (e) { out.page = 'js: ' + String(e.message).slice(0, 60); }
   try { const a = out.page && out.page.raf; await new Promise((r) => setTimeout(r, 400)); const p2 = JSON.parse(await wc.executeJavaScript('JSON.stringify({raf:window.__rafN})')); out.fps = Math.round(((p2.raf || 0) - (a || 0)) / 0.4); } catch (e) {}
   return out;
 });
