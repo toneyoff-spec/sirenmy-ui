@@ -409,8 +409,18 @@ handle('ls:nav', async ({ to }) => {
   const rec = views.get('ls'); if (!rec) return false;
   const p = lsProject ? 'projects/' + lsProject + '/' : '';
   const map = { home: '', templates: p + 'templates', links: p + 'links', domains: p + 'domains', stats: p + 'stats' };
+  const wc = rec.view.webContents;
+  if (to === 'toney') { /* page « Liens » puis clic sur le dossier TONEY (la barre de dossiers de LinkScale) */
+    await wc.loadURL(LS_HOME + map.links);
+    const js = `(() => { const ok = (e) => /^\\s*TONEY\\s*(\\(\\d+\\))?\\s*$/i.test((e.textContent || '').trim());
+      const c = [...document.querySelectorAll('a,button,[role=button],div,span')].filter(ok).filter((e) => ![...e.children].some(ok));
+      const e = c[0]; if (!e) return false; const t = e.closest('a,button,[role=button]') || e;
+      ['pointerdown','mousedown','pointerup','mouseup','click'].forEach((n) => t.dispatchEvent(new MouseEvent(n, { bubbles: true, cancelable: true, view: window }))); return true; })()`;
+    for (let i = 0; i < 24; i++) { await new Promise((r) => setTimeout(r, 500)); try { if (await wc.executeJavaScript(js)) return true; } catch (e) {} }
+    return false;
+  }
   if (!(to in map)) return false;
-  await rec.view.webContents.loadURL(LS_HOME + (to === 'home' ? '' : map[to])); return true;
+  await wc.loadURL(LS_HOME + (to === 'home' ? '' : map[to])); return true;
 });
 handle('ls:back', async () => { const rec = views.get('ls'); if (!rec) return false; const wc = rec.view.webContents; const h = wc.navigationHistory; if (h ? h.canGoBack() : wc.canGoBack()) { if (h) h.goBack(); else wc.goBack(); } return true; });
 // Partage de la connexion (option réservée à l'administrateur) : les cookies de connexion ne transitent que entre l'application et le serveur Sirenmy
