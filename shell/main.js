@@ -413,6 +413,19 @@ handle('ls:diag', async () => {
   t('cpu', () => { const pid = wc.getOSProcessId(); const m = app.getAppMetrics().find((x) => x.pid === pid); return m ? Math.round(m.cpu.percentCPUUsage) : 'n/a'; });
   t('bounds', () => rec.view.getBounds()); t('zoom', () => wc.getZoomFactor()); t('foc', () => wc.isFocused()); t('win', () => win && win.isFocused());
   try { out.page = JSON.parse(await to(wc.executeJavaScript('JSON.stringify({vs:document.visibilityState,f:document.hasFocus(),raf:window.__rafN,md:window.__md,mm:window.__mm})'), 1200)); } catch (e) { out.page = String(e.message).slice(0, 40); }
+  t('load', () => wc.isLoading() + '/' + wc.isWaitingForResponse() + '/' + wc.isCrashed());
+  if (typeof out.page === 'string' && !rec.probed) {
+    rec.probed = true;
+    try {
+      const pv = new WebContentsView({ webPreferences: { session: lsSes(), contextIsolation: true, nodeIntegration: false, sandbox: true } });
+      pv.setBounds({ x: 120, y: 160, width: 60, height: 40 }); win.contentView.addChildView(pv);
+      await to(pv.webContents.loadURL('data:text/html,<p>ok</p>'), 4000);
+      out.probe = await to(pv.webContents.executeJavaScript('1+1'), 1500);
+      try { win.contentView.removeChildView(pv); pv.webContents.close(); } catch (e) {}
+    } catch (e) { out.probe = 'ERR ' + String(e.message).slice(0, 40); }
+  }
+  if (rec.probed) out.probe = out.probe || rec.lastProbe; else rec.lastProbe = out.probe;
+  if (out.probe !== undefined) rec.lastProbe = out.probe; else out.probe = rec.lastProbe;
   return out;
 });
 handle('ls:nav', async ({ to }) => {
