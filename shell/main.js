@@ -364,6 +364,12 @@ async function openLinkscale({ rect, url } = {}) {
     if (url) rec.view.webContents.loadURL(url).catch(() => {});
     return { reused: true };
   }
+  /* la page LinkScale suppose un vrai Chrome (objet window.chrome, etc.) : on le fournit dès le début du chargement */
+  try {
+    const pf = path.join(app.getPath('userData'), 'ls-preload.js');
+    fs.writeFileSync(pf, "const { webFrame } = require('electron'); webFrame.executeJavaScript(`(function(){ try { if (!window.chrome) window.chrome = {}; var c = window.chrome; c.runtime = c.runtime || {}; c.app = c.app || { isInstalled: false, InstallState: { DISABLED: 'disabled', INSTALLED: 'installed', NOT_INSTALLED: 'not_installed' }, RunningState: { CANNOT_RUN: 'cannot_run', READY_TO_RUN: 'ready_to_run', RUNNING: 'running' } }; c.loadTimes = c.loadTimes || function () { return {}; }; c.csi = c.csi || function () { return {}; }; } catch (e) {} })()`).catch(() => {});\n", 'utf8');
+    lsSes().setPreloads([pf]);
+  } catch (e) {}
   const view = new WebContentsView({ webPreferences: { session: lsSes(), contextIsolation: true, nodeIntegration: false, sandbox: true } });
   try { view.setBackgroundColor('#00000000'); } catch (e) {}
   win.contentView.addChildView(view);
@@ -404,6 +410,7 @@ handle('ls:diag', async () => {
   const wc = rec.view.webContents; const out = { sh: String(global.__SIREN_SHELL || 'embarqué'), state: rec.info.state, err: rec.info.err };
   const t = (k, f) => { try { out[k] = f(); } catch (e) { out[k] = 'ERR ' + String(e.message).slice(0, 40); } };
   const to = (p, ms) => Promise.race([p, new Promise((_r, rej) => setTimeout(() => rej(new Error('délai')), ms))]);
+  t('cpu', () => { const pid = wc.getOSProcessId(); const m = app.getAppMetrics().find((x) => x.pid === pid); return m ? Math.round(m.cpu.percentCPUUsage) : 'n/a'; });
   t('bounds', () => rec.view.getBounds()); t('zoom', () => wc.getZoomFactor()); t('foc', () => wc.isFocused()); t('win', () => win && win.isFocused());
   try { out.page = JSON.parse(await to(wc.executeJavaScript('JSON.stringify({vs:document.visibilityState,f:document.hasFocus(),raf:window.__rafN,md:window.__md,mm:window.__mm})'), 1200)); } catch (e) { out.page = String(e.message).slice(0, 40); }
   return out;
