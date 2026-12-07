@@ -408,6 +408,18 @@ async function openLinkscale({ rect, url } = {}) {
     });
     wc.debugger.sendCommand('Page.enable').catch(() => {});
   } catch (e) { info.dbg.push('dbg ERR ' + String(e.message).slice(0, 40)); }
+  info.nudges = 0; info.recovered = 0;
+  const cdp = (m, p) => wc.debugger.sendCommand(m, p).catch(() => {});
+  const wake = async () => { await cdp('Page.setWebLifecycleState', { state: 'active' }); await cdp('Emulation.setFocusEmulationEnabled', { enabled: true }); try { view.setVisible(false); view.setVisible(true); } catch (e) {} try { wc.focus(); } catch (e) {} };
+  wc.on('did-stop-loading', () => { wake(); });
+  info.wd = setInterval(async () => {
+    if (activeId !== 'ls' || wc.isDestroyed()) return;
+    const ok = await Promise.race([wc.executeJavaScript('1').then(() => true, () => false), new Promise((r) => setTimeout(() => r(false), 1500))]);
+    if (ok) return;
+    info.nudges++; await wake();
+    const ok2 = await Promise.race([wc.executeJavaScript('1').then(() => true, () => false), new Promise((r) => setTimeout(() => r(false), 1500))]);
+    if (ok2) info.recovered++;
+  }, 3000);
   views.set('ls', { view, acc: { id: 'ls' }, info });
   activeId = 'ls'; layout();
   wc.loadURL(url || LS_HOME).catch(() => {});
@@ -428,6 +440,7 @@ handle('ls:diag', async () => {
     rec.paused = true;
     try { await wc.debugger.sendCommand('Debugger.enable'); await wc.debugger.sendCommand('Debugger.pause'); await new Promise((r) => setTimeout(r, 1500)); await wc.debugger.sendCommand('Debugger.disable'); } catch (e) { rec.info.stk = 'ERR ' + String(e.message).slice(0, 50); }
   }
+  out.nud = rec.info.nudges + '/' + rec.info.recovered;
   out.stk = rec.info.stk || (rec.paused ? 'aucune pause' : '');
   if (typeof out.page === 'string' && !rec.probed) {
     rec.probed = true;
