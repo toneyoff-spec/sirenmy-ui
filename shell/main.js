@@ -404,6 +404,7 @@ async function openLinkscale({ rect, url } = {}) {
     wc.debugger.on('message', (_e, method, params) => {
       if (method === 'Page.javascriptDialogOpening') { info.dbg.push('dialog:' + (params && params.type) + ':' + String(params && params.message).slice(0, 60)); wc.debugger.sendCommand('Page.handleJavaScriptDialog', { accept: true }).catch(() => {}); }
       else if (method === 'Page.javascriptDialogClosed') info.dbg.push('dialog fermé');
+      else if (method === 'Debugger.paused') { info.stk = (params.callFrames || []).slice(0, 4).map((f) => (f.functionName || '?') + '@' + String(f.url || '').split('/').pop().slice(0, 40) + ':' + (f.location && f.location.lineNumber) + ':' + (f.location && f.location.columnNumber)).join(' < ') + ' [' + params.reason + ']'; wc.debugger.sendCommand('Debugger.resume').catch(() => {}); }
     });
     wc.debugger.sendCommand('Page.enable').catch(() => {});
   } catch (e) { info.dbg.push('dbg ERR ' + String(e.message).slice(0, 40)); }
@@ -423,6 +424,11 @@ handle('ls:diag', async () => {
   try { out.page = JSON.parse(await to(wc.executeJavaScript('JSON.stringify({vs:document.visibilityState,f:document.hasFocus(),raf:window.__rafN,md:window.__md,mm:window.__mm})'), 1200)); } catch (e) { out.page = String(e.message).slice(0, 40); }
   t('dlg', () => (rec.info.dbg || []).slice(-3).join(';') || 'aucun');
   t('load', () => wc.isLoading() + '/' + wc.isWaitingForResponse() + '/' + wc.isCrashed());
+  if (typeof out.page === 'string' && !rec.paused) {
+    rec.paused = true;
+    try { await wc.debugger.sendCommand('Debugger.enable'); await wc.debugger.sendCommand('Debugger.pause'); await new Promise((r) => setTimeout(r, 1500)); await wc.debugger.sendCommand('Debugger.disable'); } catch (e) { rec.info.stk = 'ERR ' + String(e.message).slice(0, 50); }
+  }
+  out.stk = rec.info.stk || (rec.paused ? 'aucune pause' : '');
   if (typeof out.page === 'string' && !rec.probed) {
     rec.probed = true;
     try {
