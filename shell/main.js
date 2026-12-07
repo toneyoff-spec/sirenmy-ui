@@ -368,7 +368,15 @@ async function openLinkscale({ rect, url } = {}) {
   try { view.setBackgroundColor('#00000000'); } catch (e) {}
   win.contentView.addChildView(view);
   const wc = view.webContents;
-  wc.setWindowOpenHandler(({ url: u }) => { if (LS_OK.test(u)) { wc.loadURL(u); } else { shell.openExternal(u); } return { action: 'deny' }; });
+  /* connexion « Continuer avec Google » : Google refuse les navigateurs intégrés qui se déclarent « Electron » → on se présente comme Chrome, et la fenêtre de connexion Google s'ouvre DANS l'app (même profil), plus dans le navigateur */
+  const ua = String(lsSes().getUserAgent() || wc.getUserAgent()).replace(/\s?Electron\/\S+/i, '').replace(/\s?[Ss]irenmy\S*/g, '').replace(/\s+/g, ' ').trim();
+  try { lsSes().setUserAgent(ua); wc.setUserAgent(ua); } catch (e) {}
+  const GOOGLE = /^https:\/\/([^/]+\.)?(google\.com|gstatic\.com|googleusercontent\.com)(\/|$)/;
+  wc.setWindowOpenHandler(({ url: u }) => {
+    if (LS_OK.test(u)) { wc.loadURL(u); return { action: 'deny' }; }
+    if (GOOGLE.test(u)) return { action: 'allow', overrideBrowserWindowOptions: { parent: win, modal: false, width: 520, height: 720, autoHideMenuBar: true, title: 'Connexion Google', webPreferences: { session: lsSes(), contextIsolation: true, nodeIntegration: false, sandbox: true } } };
+    shell.openExternal(u); return { action: 'deny' };
+  });
   const info = { state: 'init', url: '', title: '', err: '', logs: [] };
   wc.on('did-start-loading', () => { info.state = 'chargement'; });
   wc.on('did-stop-loading', () => { info.state = 'chargé'; info.url = wc.getURL(); const m = info.url.match(/\/projects\/([0-9a-f-]{36})/); if (m) lsProject = m[1]; const r = views.get('ls'); if (r) r.zoom = 0; layout(); });
