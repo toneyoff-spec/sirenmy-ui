@@ -180,7 +180,7 @@ function layout() {
     : { x: cfg.SIDEBAR_W, y: 0, width: Math.max(0, w - cfg.SIDEBAR_W), height: h };
   for (const [id, v] of views) {
     v.view.setBounds(id === activeId && !v.gate ? b : { x: -7000, y: 0, width: Math.max(900, w - 300), height: Math.max(600, h - 100) });
-    if (id === activeId && !v.gate && embedRect) {
+    if (id === activeId && !v.gate && embedRect && id !== 'ls') {
       try { v.view.setBorderRadius(0); } catch (e) {}
       try { const z = Math.min(1, Math.max(0.55, b.width / 1380)); if (Math.abs((v.zoom || 0) - z) > 0.02) { v.zoom = z; v.view.webContents.setZoomFactor(z); } } catch (e) {}
     }
@@ -367,11 +367,11 @@ async function openLinkscale({ rect, url } = {}) {
   /* la page LinkScale suppose un vrai Chrome (objet window.chrome, etc.) : on le fournit dès le début du chargement */
   try {
     const pf = path.join(app.getPath('userData'), 'ls-preload.js');
-    fs.writeFileSync(pf, "const { webFrame } = require('electron'); webFrame.executeJavaScript(`(function(){ try { if (!window.chrome) window.chrome = {}; var c = window.chrome; c.runtime = c.runtime || {}; c.app = c.app || { isInstalled: false, InstallState: { DISABLED: 'disabled', INSTALLED: 'installed', NOT_INSTALLED: 'not_installed' }, RunningState: { CANNOT_RUN: 'cannot_run', READY_TO_RUN: 'ready_to_run', RUNNING: 'running' } }; c.loadTimes = c.loadTimes || function () { return {}; }; c.csi = c.csi || function () { return {}; }; } catch (e) {} })()`).catch(() => {});\n", 'utf8');
+    fs.writeFileSync(pf, "const { webFrame } = require('electron'); webFrame.executeJavaScript(`(function(){ try { window.alert = function () {}; window.confirm = function () { return true; }; window.prompt = function () { return null; }; } catch (e) {} try { if (!window.chrome) window.chrome = {}; var c = window.chrome; c.runtime = c.runtime || {}; c.app = c.app || { isInstalled: false, InstallState: { DISABLED: 'disabled', INSTALLED: 'installed', NOT_INSTALLED: 'not_installed' }, RunningState: { CANNOT_RUN: 'cannot_run', READY_TO_RUN: 'ready_to_run', RUNNING: 'running' } }; c.loadTimes = c.loadTimes || function () { return {}; }; c.csi = c.csi || function () { return {}; }; } catch (e) {} })()`).catch(() => {});\n", 'utf8');
     lsSes().setPreloads([pf]);
   } catch (e) {}
   const view = new WebContentsView({ webPreferences: { session: lsSes(), contextIsolation: true, nodeIntegration: false, sandbox: true } });
-  try { view.setBackgroundColor('#00000000'); } catch (e) {}
+  try { view.setBackgroundColor('#05050f'); } catch (e) {}
   win.contentView.addChildView(view);
   const wc = view.webContents;
   /* connexion « Continuer avec Google » : Google refuse les navigateurs intégrés qui se déclarent « Electron » → on se présente comme Chrome, et la fenêtre de connexion Google s'ouvre DANS l'app (même profil), plus dans le navigateur */
@@ -398,7 +398,15 @@ async function openLinkscale({ rect, url } = {}) {
     wc.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html)).catch(() => {});
   });
   wc.on('dom-ready', () => { wc.executeJavaScript('(function(){ if (window.__rafN !== undefined) return; window.__rafN = 0; window.__md = 0; window.__mm = 0; var f = function(){ window.__rafN++; requestAnimationFrame(f); }; requestAnimationFrame(f); addEventListener("mousedown", function(){ window.__md++; }, true); addEventListener("mousemove", function(){ window.__mm++; }, true); })()').catch(() => {}); });
-  try { wc.setBackgroundThrottling(false); } catch (e) {}
+  info.dbg = [];
+  try {
+    wc.debugger.attach('1.3');
+    wc.debugger.on('message', (_e, method, params) => {
+      if (method === 'Page.javascriptDialogOpening') { info.dbg.push('dialog:' + (params && params.type) + ':' + String(params && params.message).slice(0, 60)); wc.debugger.sendCommand('Page.handleJavaScriptDialog', { accept: true }).catch(() => {}); }
+      else if (method === 'Page.javascriptDialogClosed') info.dbg.push('dialog fermé');
+    });
+    wc.debugger.sendCommand('Page.enable').catch(() => {});
+  } catch (e) { info.dbg.push('dbg ERR ' + String(e.message).slice(0, 40)); }
   views.set('ls', { view, acc: { id: 'ls' }, info });
   activeId = 'ls'; layout();
   wc.loadURL(url || LS_HOME).catch(() => {});
@@ -413,6 +421,7 @@ handle('ls:diag', async () => {
   t('cpu', () => { const pid = wc.getOSProcessId(); const m = app.getAppMetrics().find((x) => x.pid === pid); return m ? Math.round(m.cpu.percentCPUUsage) : 'n/a'; });
   t('bounds', () => rec.view.getBounds()); t('zoom', () => wc.getZoomFactor()); t('foc', () => wc.isFocused()); t('win', () => win && win.isFocused());
   try { out.page = JSON.parse(await to(wc.executeJavaScript('JSON.stringify({vs:document.visibilityState,f:document.hasFocus(),raf:window.__rafN,md:window.__md,mm:window.__mm})'), 1200)); } catch (e) { out.page = String(e.message).slice(0, 40); }
+  t('dlg', () => (rec.info.dbg || []).slice(-3).join(';') || 'aucun');
   t('load', () => wc.isLoading() + '/' + wc.isWaitingForResponse() + '/' + wc.isCrashed());
   if (typeof out.page === 'string' && !rec.probed) {
     rec.probed = true;
