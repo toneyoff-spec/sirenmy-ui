@@ -397,72 +397,14 @@ async function openLinkscale({ rect, url } = {}) {
     const html = '<!doctype html><meta charset="utf-8"><body style="margin:0;height:100vh;display:grid;place-items:center;font:15px -apple-system,system-ui,sans-serif;background:#fff;color:#1a1a1a"><div style="max-width:460px;text-align:center;line-height:1.5"><div style="font-size:19px;font-weight:700;margin-bottom:8px">LinkScale ne s’est pas chargé</div><div style="color:#666">' + esc(desc) + ' (' + code + ')<br>Vérifie ta connexion internet.</div></div>';
     wc.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html)).catch(() => {});
   });
-  wc.on('dom-ready', () => { wc.executeJavaScript('(function(){ if (window.__rafN !== undefined) return; window.__rafN = 0; window.__md = 0; window.__mm = 0; var f = function(){ window.__rafN++; requestAnimationFrame(f); }; requestAnimationFrame(f); addEventListener("mousedown", function(){ window.__md++; }, true); addEventListener("mousemove", function(){ window.__mm++; }, true); })()').catch(() => {}); });
-  info.dbg = [];
-  try {
-    wc.debugger.attach('1.3');
-    wc.debugger.on('message', (_e, method, params) => {
-      if (method === 'Page.javascriptDialogOpening') { info.dbg.push('dialog:' + (params && params.type) + ':' + String(params && params.message).slice(0, 60)); wc.debugger.sendCommand('Page.handleJavaScriptDialog', { accept: true }).catch(() => {}); }
-      else if (method === 'Page.javascriptDialogClosed') info.dbg.push('dialog fermé');
-      else if (method === 'Debugger.paused') { info.stk = (params.callFrames || []).slice(0, 4).map((f) => (f.functionName || '?') + '@' + String(f.url || '').split('/').pop().slice(0, 40) + ':' + (f.location && f.location.lineNumber) + ':' + (f.location && f.location.columnNumber)).join(' < ') + ' [' + params.reason + ']'; wc.debugger.sendCommand('Debugger.resume').catch(() => {}); }
-    });
-    wc.debugger.sendCommand('Page.enable').catch(() => {});
-  } catch (e) { info.dbg.push('dbg ERR ' + String(e.message).slice(0, 40)); }
-  info.nudges = 0; info.recovered = 0; info.ev = []; const t0 = Date.now();
-  const ev = (x) => { info.ev.push(Math.round((Date.now() - t0) / 1000) + 's ' + String(x).slice(0, 46)); if (info.ev.length > 40) info.ev.shift(); };
-  try { lsSes().webRequest.onBeforeRequest({ urls: ['<all_urls>'] }, (d, cb) => { try { if (d.webContentsId === wc.id) { const u = new URL(d.url); if (/(^|\.)crisp\.chat$/i.test(u.hostname)) { ev('BLOQUÉ ' + u.host); return cb({ cancel: true }); } ev(d.resourceType[0] + ' ' + u.host.replace(/^www\./, '') + u.pathname.slice(0, 22)); } } catch (e) {} cb({}); }); } catch (e) {}
-  wc.on('console-message', (_e, lvl, msg) => ev('c' + lvl + ' ' + msg));
-  wc.on('did-start-navigation', (_e, u, inPage, isMain) => { if (isMain) ev('NAV ' + String(u).slice(0, 36)); });
-  wc.on('dom-ready', () => ev('dom-ready'));
-  const cdp = (m, p) => wc.debugger.sendCommand(m, p).catch(() => {});
-  const wake = async () => { await cdp('Page.setWebLifecycleState', { state: 'active' }); await cdp('Emulation.setFocusEmulationEnabled', { enabled: true }); try { view.setVisible(false); view.setVisible(true); } catch (e) {} try { wc.focus(); } catch (e) {} };
-  wc.on('did-stop-loading', () => { wake(); });
-  info.wd = setInterval(async () => {
-    if (activeId !== 'ls' || wc.isDestroyed()) return;
-    const ok = await Promise.race([wc.executeJavaScript('1').then(() => true, () => false), new Promise((r) => setTimeout(() => r(false), 1500))]);
-    if (ok) return;
-    if (!info.fz) { info.fz = Math.round((Date.now() - t0) / 1000); ev('=== FIGÉ ==='); }
-    info.nudges++; await wake();
-    const ok2 = await Promise.race([wc.executeJavaScript('1').then(() => true, () => false), new Promise((r) => setTimeout(() => r(false), 1500))]);
-    if (ok2) info.recovered++;
-  }, 3000);
+  /* le widget de chat « Crisp » chargé par LinkScale fige la page dans l'app : on le bloque */
+  try { lsSes().webRequest.onBeforeRequest({ urls: ['*://*.crisp.chat/*'] }, (d, cb) => cb({ cancel: true })); } catch (e) {}
   views.set('ls', { view, acc: { id: 'ls' }, info });
   activeId = 'ls'; layout();
   wc.loadURL(url || LS_HOME).catch(() => {});
   return { reused: false };
 }
 handle('ls:show', async ({ rect, url }) => openLinkscale({ rect, url }));
-handle('ls:diag', async () => {
-  const rec = views.get('ls'); if (!rec) return { noView: true, views: [...views.keys()].join(',') };
-  const wc = rec.view.webContents; const out = { sh: String(global.__SIREN_SHELL || 'embarqué'), state: rec.info.state, err: rec.info.err };
-  const t = (k, f) => { try { out[k] = f(); } catch (e) { out[k] = 'ERR ' + String(e.message).slice(0, 40); } };
-  const to = (p, ms) => Promise.race([p, new Promise((_r, rej) => setTimeout(() => rej(new Error('délai')), ms))]);
-  t('cpu', () => { const pid = wc.getOSProcessId(); const m = app.getAppMetrics().find((x) => x.pid === pid); return m ? Math.round(m.cpu.percentCPUUsage) : 'n/a'; });
-  t('bounds', () => rec.view.getBounds()); t('zoom', () => wc.getZoomFactor()); t('foc', () => wc.isFocused()); t('win', () => win && win.isFocused());
-  try { out.page = JSON.parse(await to(wc.executeJavaScript('JSON.stringify({vs:document.visibilityState,f:document.hasFocus(),raf:window.__rafN,md:window.__md,mm:window.__mm})'), 1200)); } catch (e) { out.page = String(e.message).slice(0, 40); }
-  t('dlg', () => (rec.info.dbg || []).slice(-3).join(';') || 'aucun');
-  t('load', () => wc.isLoading() + '/' + wc.isWaitingForResponse() + '/' + wc.isCrashed());
-  if (typeof out.page === 'string' && !rec.paused) {
-    rec.paused = true;
-    try { await wc.debugger.sendCommand('Debugger.enable'); await wc.debugger.sendCommand('Debugger.pause'); await new Promise((r) => setTimeout(r, 1500)); await wc.debugger.sendCommand('Debugger.disable'); } catch (e) { rec.info.stk = 'ERR ' + String(e.message).slice(0, 50); }
-  }
-  out.fz = rec.info.fz; out.ev = (rec.info.ev || []).slice(-9).join(' ¦ ');
-  out.nud = rec.info.nudges + '/' + rec.info.recovered;
-  out.stk = rec.info.stk || (rec.paused ? 'aucune pause' : '');
-  if (typeof out.page === 'string' && !rec.probed) {
-    rec.probed = true;
-    try {
-      const pv = new WebContentsView({ webPreferences: { session: lsSes(), contextIsolation: true, nodeIntegration: false, sandbox: true } });
-      pv.setBounds({ x: 120, y: 160, width: 60, height: 40 }); win.contentView.addChildView(pv);
-      await to(pv.webContents.loadURL('data:text/html,<p>ok</p>'), 4000);
-      out.probe = await to(pv.webContents.executeJavaScript('1+1'), 1500);
-      try { win.contentView.removeChildView(pv); pv.webContents.close(); } catch (e) {}
-    } catch (e) { out.probe = 'ERR ' + String(e.message).slice(0, 40); }
-  }
-  if (rec.probed) out.probe = out.probe || rec.lastProbe; else rec.lastProbe = out.probe;
-  if (out.probe !== undefined) rec.lastProbe = out.probe; else out.probe = rec.lastProbe;
-  return out;
-});
 handle('ls:nav', async ({ to }) => {
   const rec = views.get('ls'); if (!rec) return false;
   const p = lsProject ? 'projects/' + lsProject + '/' : '';

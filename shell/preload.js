@@ -17,7 +17,6 @@ contextBridge.exposeInMainWorld('sirenmy', {
   lsShow: (rect, url) => call('ls:show', { rect, url }),
   lsNav: (to) => call('ls:nav', { to }),
   lsBack: () => call('ls:back'),
-  lsDiag: () => call('ls:diag'),
   lsCookies: () => call('ls:cookies'),
   lsSetCookies: (cookies) => call('ls:setCookies', { cookies }),
   driveToken: () => call('drive:token'),
