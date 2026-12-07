@@ -391,12 +391,21 @@ async function openLinkscale({ rect, url } = {}) {
     const html = '<!doctype html><meta charset="utf-8"><body style="margin:0;height:100vh;display:grid;place-items:center;font:15px -apple-system,system-ui,sans-serif;background:#fff;color:#1a1a1a"><div style="max-width:460px;text-align:center;line-height:1.5"><div style="font-size:19px;font-weight:700;margin-bottom:8px">LinkScale ne s’est pas chargé</div><div style="color:#666">' + esc(desc) + ' (' + code + ')<br>Vérifie ta connexion internet.</div></div>';
     wc.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html)).catch(() => {});
   });
+  wc.on('dom-ready', () => { wc.executeJavaScript('(function(){ if (window.__rafN !== undefined) return; window.__rafN = 0; var f = function(){ window.__rafN++; requestAnimationFrame(f); }; requestAnimationFrame(f); })()').catch(() => {}); });
+  try { wc.setBackgroundThrottling(false); } catch (e) {}
   views.set('ls', { view, acc: { id: 'ls' }, info });
   activeId = 'ls'; layout();
   wc.loadURL(url || LS_HOME).catch(() => {});
   return { reused: false };
 }
 handle('ls:show', async ({ rect, url }) => openLinkscale({ rect, url }));
+handle('ls:diag', async () => {
+  const rec = views.get('ls'); if (!rec) return null;
+  const wc = rec.view.webContents; const out = { state: rec.info.state, err: rec.info.err, crashed: wc.isCrashed(), loading: wc.isLoading(), focused: wc.isFocused(), bounds: rec.view.getBounds(), zoom: wc.getZoomFactor(), url: wc.getURL().slice(0, 60), ua: wc.getUserAgent().slice(-40) };
+  try { out.page = JSON.parse(await wc.executeJavaScript('JSON.stringify({vs:document.visibilityState,focus:document.hasFocus(),raf:window.__rafN,w:innerWidth,h:innerHeight})')); } catch (e) { out.page = 'js: ' + e.message; }
+  try { const a = out.page && out.page.raf; await new Promise((r) => setTimeout(r, 400)); const p2 = JSON.parse(await wc.executeJavaScript('JSON.stringify({raf:window.__rafN})')); out.fps = Math.round(((p2.raf || 0) - (a || 0)) / 0.4); } catch (e) {}
+  return out;
+});
 handle('ls:nav', async ({ to }) => {
   const rec = views.get('ls'); if (!rec) return false;
   const p = lsProject ? 'projects/' + lsProject + '/' : '';
