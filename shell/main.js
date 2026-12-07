@@ -350,6 +350,70 @@ handle('embed:show', async ({ acc, rect }) => {
 handle('embed:rect', async ({ rect }) => { embedRect = rect || null; layout(); return true; });
 handle('embed:info', async () => { const r = views.get(String(activeId)); return r ? r.info : null; });
 handle('embed:hide', async () => { activeId = null; embedRect = null; layout(); return true; });
+/* ---------- LinkScale intégré (tableau de bord dans l'app, profil persistant) ---------- */
+const LS_HOME = 'https://dashboard.linkscale.to/';
+const LS_OK = /^https:\/\/([^/]+\.)?linkscale\.to(\/|$)/;
+const LS_COOKIES = new Set(['access_token', 'refresh_token', 'access_token_expiration', 'refresh_token_expiration', 'ls_ui_mode']);
+let lsProject = null;
+const lsSes = () => session.fromPartition('persist:linkscale');
+async function openLinkscale({ rect, url } = {}) {
+  if (rect) embedRect = rect;
+  let rec = views.get('ls');
+  if (rec) {
+    activeId = 'ls'; layout(); try { rec.view.webContents.focus(); } catch (e) {}
+    if (url) rec.view.webContents.loadURL(url).catch(() => {});
+    return { reused: true };
+  }
+  const view = new WebContentsView({ webPreferences: { session: lsSes(), contextIsolation: true, nodeIntegration: false, sandbox: true } });
+  try { view.setBackgroundColor('#00000000'); } catch (e) {}
+  win.contentView.addChildView(view);
+  const wc = view.webContents;
+  wc.setWindowOpenHandler(({ url: u }) => { if (LS_OK.test(u)) { wc.loadURL(u); } else { shell.openExternal(u); } return { action: 'deny' }; });
+  const info = { state: 'init', url: '', title: '', err: '', logs: [] };
+  wc.on('did-start-loading', () => { info.state = 'chargement'; });
+  wc.on('did-stop-loading', () => { info.state = 'chargé'; info.url = wc.getURL(); const m = info.url.match(/\/projects\/([0-9a-f-]{36})/); if (m) lsProject = m[1]; const r = views.get('ls'); if (r) r.zoom = 0; layout(); });
+  wc.on('did-navigate', (_e, u) => { info.url = u; });
+  wc.on('did-navigate-in-page', (_e, u) => { info.url = u; const m = u.match(/\/projects\/([0-9a-f-]{36})/); if (m) lsProject = m[1]; });
+  wc.on('page-title-updated', (_e, t) => { info.title = t; });
+  wc.on('render-process-gone', (_e, d) => { info.state = 'plantage'; info.err = d && d.reason; });
+  wc.on('did-fail-load', (_e, code, desc, u, isMain) => {
+    if (isMain) { info.state = 'échec'; info.err = desc + ' (' + code + ') ' + u; }
+    if (!isMain || code === -3 || String(u).startsWith('data:')) return;
+    const esc = (t) => String(t).replace(/[<&>]/g, '');
+    const html = '<!doctype html><meta charset="utf-8"><body style="margin:0;height:100vh;display:grid;place-items:center;font:15px -apple-system,system-ui,sans-serif;background:#fff;color:#1a1a1a"><div style="max-width:460px;text-align:center;line-height:1.5"><div style="font-size:19px;font-weight:700;margin-bottom:8px">LinkScale ne s’est pas chargé</div><div style="color:#666">' + esc(desc) + ' (' + code + ')<br>Vérifie ta connexion internet.</div></div>';
+    wc.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html)).catch(() => {});
+  });
+  views.set('ls', { view, acc: { id: 'ls' }, info });
+  activeId = 'ls'; layout();
+  wc.loadURL(url || LS_HOME).catch(() => {});
+  return { reused: false };
+}
+handle('ls:show', async ({ rect, url }) => openLinkscale({ rect, url }));
+handle('ls:nav', async ({ to }) => {
+  const rec = views.get('ls'); if (!rec) return false;
+  const p = lsProject ? 'projects/' + lsProject + '/' : '';
+  const map = { home: '', templates: p + 'templates', links: p + 'links', domains: p + 'domains', stats: p + 'stats' };
+  if (!(to in map)) return false;
+  await rec.view.webContents.loadURL(LS_HOME + (to === 'home' ? '' : map[to])); return true;
+});
+handle('ls:back', async () => { const rec = views.get('ls'); if (!rec) return false; const wc = rec.view.webContents; const h = wc.navigationHistory; if (h ? h.canGoBack() : wc.canGoBack()) { if (h) h.goBack(); else wc.goBack(); } return true; });
+// Partage de la connexion (option réservée à l'administrateur) : les cookies de connexion ne transitent que entre l'application et le serveur Sirenmy
+handle('ls:cookies', async () => {
+  const all = await lsSes().cookies.get({});
+  return all.filter((c) => LS_OK.test('https://' + String(c.domain || '').replace(/^\./, '') + '/') && LS_COOKIES.has(c.name)).map((c) => ({ name: c.name, value: c.value, domain: c.domain, path: c.path || '/', secure: !!c.secure, httpOnly: !!c.httpOnly, sameSite: c.sameSite, expires: c.expirationDate || 0 }));
+});
+handle('ls:setCookies', async ({ cookies }) => {
+  const ses = lsSes(); let n = 0;
+  for (const c of Array.isArray(cookies) ? cookies : []) {
+    if (!c || !LS_COOKIES.has(c.name) || !LS_OK.test('https://' + String(c.domain || '').replace(/^\./, '') + '/')) continue;
+    const host = String(c.domain).replace(/^\./, '');
+    const o = { url: 'https://' + host + (c.path || '/'), name: c.name, value: String(c.value), path: c.path || '/', secure: true, httpOnly: !!c.httpOnly, sameSite: c.sameSite === 'strict' || c.sameSite === 'lax' ? c.sameSite : 'no_restriction' };
+    if (String(c.domain).startsWith('.')) o.domain = c.domain;
+    if (c.expires) o.expirationDate = c.expires;
+    try { await ses.cookies.set(o); n++; } catch (e) {}
+  }
+  return n;
+});
 handle('sql', async ({ q }) => { await authReady; return await rpc('app_sql', { q }); });
 handle('drive:token', async () => { await authReady; return await token(); });
 handle('ui:version', async () => uiVersion);
