@@ -16,5 +16,6 @@ contextBridge.exposeInMainWorld('sirenmy', {
   embedHide: () => call('embed:hide'),
   driveToken: () => call('drive:token'),
   uiVersion: () => call('ui:version'),
+  winDrag: (phase, dx, dy) => ipcRenderer.send('win:drag', { phase, dx, dy }),
   platform: process.platform,
 });

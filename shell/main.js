@@ -293,6 +293,14 @@ app.on('login', (event, wc, req, authInfo, cb) => {
 });
 
 /* ---------- IPC ---------- */
+// Déplacement de la fenêtre en restant appuyé dans le vide de l'interface (voir installWindowDrag dans l'UI)
+let winDrag = null;
+ipcMain.on('win:drag', (e, a) => {
+  if (!win || e.sender !== win.webContents || !a) return;
+  if (a.phase === 'start') { winDrag = win.isFullScreen() || win.isMaximized() ? null : win.getBounds(); return; }
+  if (a.phase === 'move' && winDrag) { win.setBounds({ x: Math.round(winDrag.x + a.dx), y: Math.round(winDrag.y + a.dy), width: winDrag.width, height: winDrag.height }); return; }
+  winDrag = null;
+});
 const handle = (name, fn) => ipcMain.handle(name, async (_e, a) => { try { return { ok: true, data: await fn(a || {}) }; } catch (e) { return { ok: false, error: String(e && e.message || e) }; } });
 
 handle('auth:restore', async () => {
