@@ -410,7 +410,7 @@ async function openLinkscale({ rect, url } = {}) {
   } catch (e) { info.dbg.push('dbg ERR ' + String(e.message).slice(0, 40)); }
   info.nudges = 0; info.recovered = 0; info.ev = []; const t0 = Date.now();
   const ev = (x) => { info.ev.push(Math.round((Date.now() - t0) / 1000) + 's ' + String(x).slice(0, 46)); if (info.ev.length > 40) info.ev.shift(); };
-  try { lsSes().webRequest.onBeforeRequest({ urls: ['<all_urls>'] }, (d, cb) => { try { if (d.webContentsId === wc.id) { const u = new URL(d.url); ev(d.resourceType[0] + ' ' + u.host.replace(/^www\./, '') + u.pathname.slice(0, 22)); } } catch (e) {} cb({}); }); } catch (e) {}
+  try { lsSes().webRequest.onBeforeRequest({ urls: ['<all_urls>'] }, (d, cb) => { try { if (d.webContentsId === wc.id) { const u = new URL(d.url); if (/(^|\.)crisp\.chat$/i.test(u.hostname)) { ev('BLOQUÉ ' + u.host); return cb({ cancel: true }); } ev(d.resourceType[0] + ' ' + u.host.replace(/^www\./, '') + u.pathname.slice(0, 22)); } } catch (e) {} cb({}); }); } catch (e) {}
   wc.on('console-message', (_e, lvl, msg) => ev('c' + lvl + ' ' + msg));
   wc.on('did-start-navigation', (_e, u, inPage, isMain) => { if (isMain) ev('NAV ' + String(u).slice(0, 36)); });
   wc.on('dom-ready', () => ev('dom-ready'));
