@@ -164,9 +164,15 @@ const POLISH_JS = `(function(){
 
 const HOME_JS = `(function(){
   try {
-    if (!/^https:\\/\\/creators\\.mym\\.fans\\/app\\/?(\\?.*)?$/.test(location.href)) return;
-    let n = 0; const iv = setInterval(() => {
-      n++; if (n > 40) return clearInterval(iv);
+    if (window.__sirenHome) return; window.__sirenHome = 1;
+    if (!/^https:\\/\\/creators\\.mym\\.fans\\/app/.test(location.href)) return;
+    const t0 = Date.now(); let seen = 0;
+    const iv = setInterval(() => {
+      if (Date.now() - t0 > 25000) return clearInterval(iv);
+      const u = location.pathname.replace(/\\/+$/, '');
+      const empty = /nothing here|rien ici/i.test((document.body && document.body.innerText) || '');
+      const root = /^\\/app(\\/(home|dashboard|accueil|overview))?$/.test(u);
+      if (!empty && !root) { if (++seen > 6) clearInterval(iv); return; }
       const els = Array.from(document.querySelectorAll('a,button,div,span')).filter((e) => (e.textContent || '').trim().toLowerCase() === 'profil' && e.getBoundingClientRect().width > 0);
       const el = els[els.length - 1]; if (el) { clearInterval(iv); (el.closest('a,button') || el).click(); }
     }, 400);
@@ -268,7 +274,7 @@ async function openAccount(acc, { force = false, preload = false } = {}) {
   const info = { state: 'init', url: '', title: '', err: '', logs: [] };
   const lg = (t) => { info.logs.push(String(t).slice(0, 200)); if (info.logs.length > 6) info.logs.shift(); };
   wc.on('did-start-loading', () => { info.state = 'chargement'; });
-  wc.on('did-stop-loading', () => { info.state = 'chargé'; info.url = wc.getURL(); const r = views.get(id); if (r) r.zoom = 0; layout(); });
+  wc.on('did-stop-loading', () => { wc.executeJavaScript(HOME_JS).catch(() => {}); info.state = 'chargé'; info.url = wc.getURL(); const r = views.get(id); if (r) r.zoom = 0; layout(); });
   wc.on('did-navigate', (_e, u) => { info.url = u; });
   wc.on('dom-ready', () => { wc.executeJavaScript(POLISH_JS).catch(() => {}); wc.executeJavaScript(HOME_JS).catch(() => {}); });
   wc.on('page-title-updated', (_e, t) => { info.title = t; });
