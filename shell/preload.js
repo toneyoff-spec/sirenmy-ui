@@ -5,6 +5,7 @@ contextBridge.exposeInMainWorld('sirenmy', {
   login: (email, password) => call('auth:login', { email, password }),
   signup: (email, password) => call('auth:signup', { email, password }),
   logout: () => call('auth:logout'),
+  account: (u) => call('auth:account', u),
   accounts: () => call('accounts:list'),
   open: (acc, force) => call('account:open', { acc, force }),
   home: () => call('account:home'),

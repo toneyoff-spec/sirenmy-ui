@@ -330,6 +330,7 @@ handle('auth:signup', async ({ email, password }) => {
   if (j && j.access_token) { setAuth(j); try { await rpc('app_claim_admin'); } catch (e) {} return { signedIn: true, role: await whoami() }; }
   return { signedIn: false, confirm: true };
 });
+handle('auth:account', async (u) => { const b = {}; if (u && typeof u.email === 'string' && u.email) b.email = u.email; if (u && typeof u.password === 'string' && u.password) b.password = u.password; await sb('/auth/v1/user', { method: 'PUT', body: b, token: await token() }); return { ok: true }; });
 handle('auth:logout', async () => {
   for (const [, v] of views) { try { win.contentView.removeChildView(v.view); v.view.webContents.close(); } catch (e) {} }
   views.clear(); activeId = null; warmed = false; auth = null; saveAuth(); return true;
