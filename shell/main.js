@@ -181,7 +181,9 @@ const HOME_JS = `(function(){
 function layout() {
   if (!win) return;
   const [w, h] = win.getContentSize();
-  const b = embedRect
+  const b = embedRect && (embedRect.width <= 0 || embedRect.height <= 0 || embedRect.x < -2000)
+    ? { x: -7000, y: 0, width: 900, height: 600 }
+    : embedRect
     ? { x: Math.max(0, Math.round(embedRect.x)), y: Math.max(0, Math.round(embedRect.y)), width: Math.max(0, Math.round(embedRect.width)), height: Math.max(0, Math.round(embedRect.height)) }
     : { x: cfg.SIDEBAR_W, y: 0, width: Math.max(0, w - cfg.SIDEBAR_W), height: h };
   for (const [id, v] of views) {
