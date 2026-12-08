@@ -166,15 +166,18 @@ const HOME_JS = `(function(){
   try {
     if (window.__sirenHome) return; window.__sirenHome = 1;
     if (!/^https:\\/\\/creators\\.mym\\.fans\\/app/.test(location.href)) return;
-    const t0 = Date.now(); let seen = 0;
+    const t0 = Date.now(); let user = false, tries = 0, last = 0;
+    window.addEventListener('pointerdown', (e) => { if (e.isTrusted) user = true; }, true);
+    window.addEventListener('keydown', (e) => { if (e.isTrusted) user = true; }, true);
     const iv = setInterval(() => {
-      if (Date.now() - t0 > 25000) return clearInterval(iv);
+      if (user || Date.now() - t0 > 90000 || tries >= 6) return clearInterval(iv);
       const u = location.pathname.replace(/\\/+$/, '');
       const empty = /nothing here|rien ici/i.test((document.body && document.body.innerText) || '');
       const root = /^\\/app(\\/(home|dashboard|accueil|overview))?$/.test(u);
-      if (!empty && !root) { if (++seen > 6) clearInterval(iv); return; }
+      if (!empty && !root) return;
+      if (Date.now() - last < 2500) return;
       const els = Array.from(document.querySelectorAll('a,button,div,span')).filter((e) => (e.textContent || '').trim().toLowerCase() === 'profil' && e.getBoundingClientRect().width > 0);
-      const el = els[els.length - 1]; if (el) { clearInterval(iv); (el.closest('a,button') || el).click(); }
+      const el = els[els.length - 1]; if (el) { last = Date.now(); tries++; (el.closest('a,button') || el).click(); }
     }, 400);
   } catch (e) {}
 })();`;
@@ -344,6 +347,8 @@ async function warmup() {
     if (!list.length) return;
     warmed = true;
     for (const r of list) { try { await openAccount({ id: r.id, label: r.label || r.pseudo, proxy: r.proxy || null }, { preload: true }); } catch (e) {} }
+    try { await openFansquare({ preload: true }); } catch (e) {}
+    try { await openLinkscale({ preload: true }); } catch (e) {}
   } catch (e) { /* pas encore identifié : on réessaiera après la connexion */ }
 }
 handle('accounts:list', async () => {
@@ -366,9 +371,10 @@ const LS_OK = /^https:\/\/([^/]+\.)?linkscale\.to(\/|$)/;
 const LS_COOKIES = new Set(['access_token', 'refresh_token', 'access_token_expiration', 'refresh_token_expiration', 'ls_ui_mode']);
 let lsProject = null;
 const lsSes = () => session.fromPartition('persist:linkscale');
-async function openLinkscale({ rect, url } = {}) {
+async function openLinkscale({ rect, url, preload = false } = {}) {
   if (rect) embedRect = rect;
   let rec = views.get('ls');
+  if (rec && preload) return { reused: true };
   if (rec) {
     activeId = 'ls'; layout(); try { rec.view.webContents.focus(); } catch (e) {}
     if (url) rec.view.webContents.loadURL(url).catch(() => {});
@@ -410,7 +416,8 @@ async function openLinkscale({ rect, url } = {}) {
   /* le widget de chat « Crisp » chargé par LinkScale fige la page dans l'app : on le bloque */
   try { lsSes().webRequest.onBeforeRequest({ urls: ['*://*.crisp.chat/*'] }, (d, cb) => cb({ cancel: true })); } catch (e) {}
   views.set('ls', { view, acc: { id: 'ls' }, info });
-  activeId = 'ls'; layout();
+  if (!preload) activeId = 'ls';
+  layout();
   wc.loadURL(url || LS_HOME).catch(() => {});
   return { reused: false };
 }
@@ -485,10 +492,11 @@ function fsWire(wc) {
   });
   wc.on('will-navigate', (e, url) => { if (/^https?:\/\//.test(url) && !FS_OK.test(url) && !/^https:\/\/([^/]+\.)?(google\.com|gstatic\.com|stripe\.com)(\/|$)/.test(url)) { e.preventDefault(); shell.openExternal(url); } });
 }
-async function openFansquare({ rect, url } = {}) {
+async function openFansquare({ rect, url, preload = false } = {}) {
   if (rect) embedRect = rect;
   let rec = views.get('fs');
   if (rec && rec.part !== 'persist:fansquare-' + fsUid()) { try { win.contentView.removeChildView(rec.view); rec.view.webContents.close(); } catch (e) {} views.delete('fs'); rec = null; } // autre utilisateur Sirenmy sur ce poste : autre profil
+  if (rec && preload) return { reused: true };
   if (rec) { activeId = 'fs'; layout(); try { rec.view.webContents.focus(); } catch (e) {} if (url) rec.view.webContents.loadURL(url).catch(() => {}); return { reused: true }; }
   const ses = fsSes();
   const view = new WebContentsView({ webPreferences: { session: ses, contextIsolation: true, nodeIntegration: false, sandbox: true } });
@@ -511,7 +519,8 @@ async function openFansquare({ rect, url } = {}) {
     wc.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html)).catch(() => {});
   });
   views.set('fs', { view, acc: { id: 'fs' }, info, part: fsPart });
-  activeId = 'fs'; layout();
+  if (!preload) activeId = 'fs';
+  layout();
   wc.loadURL(url && FS_OK.test(url) ? url : FS_HOME).catch(() => {});
   return { reused: false };
 }
