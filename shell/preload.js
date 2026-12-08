@@ -14,6 +14,7 @@ contextBridge.exposeInMainWorld('sirenmy', {
   sql: (q) => call('sql', { q }),
   embedInfo: () => call('embed:info'),
   embedHide: () => call('embed:hide'),
+  embedSnap: () => call('embed:snap'),
   lsShow: (rect, url) => call('ls:show', { rect, url }),
   lsNav: (to) => call('ls:nav', { to }),
   lsBack: () => call('ls:back'),
