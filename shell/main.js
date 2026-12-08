@@ -260,6 +260,8 @@ const EMPTY_PROBE = '(' + (function () {
 // Si la page MYM reste sur « There is nothing here » (le clic sur « profil » ne suffit pas), on recharge une fois : c'est ce que ferait l'utilisateur à la main.
 function homeWatch(id) {
   const rec = views.get(id); if (!rec || rec.hw) return; rec.hw = true;
+  // rechargement unique en arrière-plan, dès le démarrage, pour que la page ouvre directement sur le profil
+  setTimeout(() => { if (views.get(id) === rec && !rec.wr) { rec.wr = true; try { if (!rec.view.webContents.isDestroyed()) rec.view.webContents.reload(); } catch (e) {} } }, 2500);
   const t0 = Date.now(); let n = 0;
   const iv = setInterval(async () => {
     if (views.get(id) !== rec || Date.now() - t0 > 45000) return clearInterval(iv);
