@@ -186,7 +186,7 @@ function layout() {
     : { x: cfg.SIDEBAR_W, y: 0, width: Math.max(0, w - cfg.SIDEBAR_W), height: h };
   for (const [id, v] of views) {
     v.view.setBounds(id === activeId && !v.gate ? b : { x: -7000, y: 0, width: Math.max(900, w - 300), height: Math.max(600, h - 100) });
-    if (id === activeId && !v.gate && embedRect && id !== 'ls') {
+    if (id === activeId && !v.gate && embedRect && id !== 'ls' && id !== 'fs') {
       try { v.view.setBorderRadius(0); } catch (e) {}
       try { const z = Math.min(1, Math.max(0.55, b.width / 1380)); if (Math.abs((v.zoom || 0) - z) > 0.02) { v.zoom = z; v.view.webContents.setZoomFactor(z); } } catch (e) {}
     }
@@ -445,6 +445,84 @@ handle('ls:setCookies', async ({ cookies }) => {
     try { await ses.cookies.set(o); n++; } catch (e) {}
   }
   return n;
+});
+/* ---------- FansSquare intégré (CRM de chatting) : chacun se connecte avec SES identifiants, la session reste dans l'app (profil par utilisateur Sirenmy) ---------- */
+const FS_HOME = 'https://app.fansquare.so/';
+const FS_OK = /^https:\/\/([^/]+\.)?fansquare\.so(\/|$)/;
+const FS_PERM = new Set(['notifications', 'media', 'clipboard-sanitized-write', 'clipboard-read', 'fullscreen', 'audioCapture', 'videoCapture']);
+const fsWins = new Set(); // fenêtres supplémentaires (multi-fenêtre)
+function fsUid() { try { const p = String((auth && auth.access_token) || '').split('.')[1]; const j = JSON.parse(Buffer.from(p.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8')); return String(j.sub || 'local').replace(/[^a-z0-9]/gi, '').slice(0, 40) || 'local'; } catch (e) { return 'local'; } }
+let fsPart = null;
+function fsSes() {
+  const part = 'persist:fansquare-' + fsUid();
+  const ses = session.fromPartition(part);
+  if (fsPart !== part) {
+    fsPart = part;
+    try { ses.setPermissionRequestHandler((_wc, perm, cb) => cb(FS_PERM.has(perm))); ses.setPermissionCheckHandler(() => true); } catch (e) {}
+    try { const ua = String(ses.getUserAgent() || '').replace(/\s?Electron\/\S+/i, '').replace(/\s?[Ss]irenmy\S*/g, '').replace(/\s+/g, ' ').trim(); ses.setUserAgent(ua); } catch (e) {}
+  }
+  return ses;
+}
+// ouvre / réaffiche une fenêtre FansSquare indépendante (même profil = même connexion)
+function fsOpenWindow(url) {
+  const w = new BrowserWindow({ width: 1280, height: 860, minWidth: 760, minHeight: 520, title: 'FansSquare', autoHideMenuBar: true, backgroundColor: '#15171c', webPreferences: { session: fsSes(), contextIsolation: true, nodeIntegration: false, sandbox: true } });
+  fsWins.add(w); w.on('closed', () => fsWins.delete(w));
+  fsWire(w.webContents);
+  w.loadURL(url && FS_OK.test(url) ? url : FS_HOME).catch(() => {});
+  return w;
+}
+// les liens / fenêtres demandés par la page : fansquare.so → nouvelle fenêtre dans l'app (comme un nouvel onglet), le reste → navigateur
+function fsWire(wc) {
+  wc.setWindowOpenHandler(({ url }) => {
+    if (!url || url === 'about:blank') return { action: 'allow', overrideBrowserWindowOptions: { width: 1100, height: 780, autoHideMenuBar: true, title: 'FansSquare', webPreferences: { session: fsSes(), contextIsolation: true, nodeIntegration: false, sandbox: true } } };
+    if (FS_OK.test(url)) { fsOpenWindow(url); return { action: 'deny' }; }
+    if (/^https?:\/\//.test(url)) shell.openExternal(url);
+    return { action: 'deny' };
+  });
+  wc.on('will-navigate', (e, url) => { if (/^https?:\/\//.test(url) && !FS_OK.test(url) && !/^https:\/\/([^/]+\.)?(google\.com|gstatic\.com|stripe\.com)(\/|$)/.test(url)) { e.preventDefault(); shell.openExternal(url); } });
+}
+async function openFansquare({ rect, url } = {}) {
+  if (rect) embedRect = rect;
+  let rec = views.get('fs');
+  if (rec && rec.part !== 'persist:fansquare-' + fsUid()) { try { win.contentView.removeChildView(rec.view); rec.view.webContents.close(); } catch (e) {} views.delete('fs'); rec = null; } // autre utilisateur Sirenmy sur ce poste : autre profil
+  if (rec) { activeId = 'fs'; layout(); try { rec.view.webContents.focus(); } catch (e) {} if (url) rec.view.webContents.loadURL(url).catch(() => {}); return { reused: true }; }
+  const ses = fsSes();
+  const view = new WebContentsView({ webPreferences: { session: ses, contextIsolation: true, nodeIntegration: false, sandbox: true } });
+  try { view.setBackgroundColor('#15171c'); } catch (e) {}
+  win.contentView.addChildView(view);
+  const wc = view.webContents;
+  fsWire(wc);
+  const info = { state: 'init', url: '', title: '', err: '', logs: [] };
+  wc.on('did-start-loading', () => { info.state = 'chargement'; });
+  wc.on('did-stop-loading', () => { info.state = 'chargé'; info.url = wc.getURL(); layout(); });
+  wc.on('did-navigate', (_e, u) => { info.url = u; });
+  wc.on('did-navigate-in-page', (_e, u) => { info.url = u; });
+  wc.on('page-title-updated', (_e, t) => { info.title = t; });
+  wc.on('render-process-gone', (_e, d) => { info.state = 'plantage'; info.err = d && d.reason; });
+  wc.on('did-fail-load', (_e, code, desc, u, isMain) => {
+    if (isMain) { info.state = 'échec'; info.err = desc + ' (' + code + ') ' + u; }
+    if (!isMain || code === -3 || String(u).startsWith('data:')) return;
+    const esc = (t) => String(t).replace(/[<&>]/g, '');
+    const html = '<!doctype html><meta charset="utf-8"><body style="margin:0;height:100vh;display:grid;place-items:center;font:15px -apple-system,system-ui,sans-serif;background:#15171c;color:#e6e6e6"><div style="max-width:460px;text-align:center;line-height:1.5"><div style="font-size:18px;font-weight:700;margin-bottom:8px">FansSquare ne s’est pas chargé</div><div style="color:#999">' + esc(desc) + ' (' + code + ')<br>Vérifie ta connexion internet.</div></div>';
+    wc.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html)).catch(() => {});
+  });
+  views.set('fs', { view, acc: { id: 'fs' }, info, part: fsPart });
+  activeId = 'fs'; layout();
+  wc.loadURL(url && FS_OK.test(url) ? url : FS_HOME).catch(() => {});
+  return { reused: false };
+}
+handle('fs:show', async ({ rect, url }) => openFansquare({ rect, url }));
+handle('fs:window', async ({ url }) => { fsOpenWindow(url); return true; });
+handle('fs:home', async () => { const rec = views.get('fs'); if (rec) await rec.view.webContents.loadURL(FS_HOME); return true; });
+handle('fs:back', async () => { const rec = views.get('fs'); if (!rec) return false; const wc = rec.view.webContents; const h = wc.navigationHistory; if (h ? h.canGoBack() : wc.canGoBack()) { if (h) h.goBack(); else wc.goBack(); } return true; });
+handle('fs:reload', async () => { const rec = views.get('fs'); if (rec) rec.view.webContents.reload(); return true; });
+// déconnexion : efface la session FansSquare de CET utilisateur et ferme les fenêtres supplémentaires (pour qu'une autre personne puisse se connecter)
+handle('fs:logout', async () => {
+  const ses = fsSes();
+  for (const w of [...fsWins]) { try { w.close(); } catch (e) {} }
+  try { await ses.clearStorageData(); await ses.clearCache(); } catch (e) {}
+  const rec = views.get('fs'); if (rec) await rec.view.webContents.loadURL(FS_HOME).catch(() => {});
+  return true;
 });
 handle('sql', async ({ q }) => { await authReady; return await rpc('app_sql', { q }); });
 handle('drive:token', async () => { await authReady; return await token(); });
