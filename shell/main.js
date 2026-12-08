@@ -258,10 +258,15 @@ const EMPTY_PROBE = '(' + (function () {
   } catch (e) { return 'x'; }
 }).toString() + ')()';
 // Si la page MYM reste sur « There is nothing here » (le clic sur « profil » ne suffit pas), on recharge une fois : c'est ce que ferait l'utilisateur à la main.
+/* pages préchargées : pas de ralentissement « arrière-plan » pendant leur chargement (elles sont hors écran) ; remis en économie d'énergie après 90 s */
+function boost(view) {
+  try { view.webContents.setBackgroundThrottling(false); } catch (e) {}
+  setTimeout(() => { try { if (!view.webContents.isDestroyed()) view.webContents.setBackgroundThrottling(true); } catch (e) {} }, 90000);
+}
 function homeWatch(id) {
   const rec = views.get(id); if (!rec || rec.hw) return; rec.hw = true;
   // rechargement unique en arrière-plan, dès le démarrage, pour que la page ouvre directement sur le profil
-  setTimeout(() => { if (views.get(id) === rec && !rec.wr) { rec.wr = true; try { if (!rec.view.webContents.isDestroyed()) rec.view.webContents.reload(); } catch (e) {} } }, 2500);
+  setTimeout(() => { if (views.get(id) === rec && !rec.wr && activeId !== id) { rec.wr = true; try { if (!rec.view.webContents.isDestroyed()) rec.view.webContents.reload(); } catch (e) {} } }, 2500);
   const t0 = Date.now(); let n = 0;
   const iv = setInterval(async () => {
     if (views.get(id) !== rec || Date.now() - t0 > 45000) return clearInterval(iv);
@@ -296,7 +301,7 @@ async function openAccount(acc, { force = false, preload = false } = {}) {
 
   const view = new WebContentsView({ webPreferences: { session: ses, contextIsolation: true, nodeIntegration: false, sandbox: true } });
   try { view.setBackgroundColor('#00000000'); } catch (e) {}
-  win.contentView.addChildView(view);
+  win.contentView.addChildView(view); boost(view);
   view.webContents.setWindowOpenHandler(({ url }) => { if (/^https:\/\/([^/]+\.)?mym\.fans\//.test(url)) { view.webContents.loadURL(url); } else { shell.openExternal(url); } return { action: 'deny' }; });
   const wc = view.webContents;
   const info = { state: 'init', url: '', title: '', err: '', logs: [] };
@@ -359,20 +364,29 @@ handle('auth:signup', async ({ email, password }) => {
 handle('auth:account', async (u) => { const b = {}; if (u && typeof u.email === 'string' && u.email) b.email = u.email; if (u && typeof u.password === 'string' && u.password) b.password = u.password; await sb('/auth/v1/user', { method: 'PUT', body: b, token: await token() }); return { ok: true }; });
 handle('auth:logout', async () => {
   for (const [, v] of views) { try { win.contentView.removeChildView(v.view); v.view.webContents.close(); } catch (e) {} }
-  views.clear(); activeId = null; warmed = false; auth = null; saveAuth(); return true;
+  views.clear(); activeId = null; warmed = false; auth = null; try { fs.unlinkSync(accCacheFile()); } catch (e) {} saveAuth(); return true;
 });
 let warmed = false;
+const accCacheFile = () => path.join(app.getPath('userData'), 'accounts-cache.json');
 async function warmup() {
-  if (warmed || !win) return;
+  if (warmed || !win || !auth) return;
+  warmed = true;
+  /* tout est lancé EN PARALLÈLE et tout de suite : FansSquare et LinkScale n'attendent rien, les comptes MYM partent de la dernière liste connue (disque) pendant que la liste à jour se télécharge */
+  const jobs = [];
+  jobs.push(openFansquare({ preload: true }).catch(() => {}));
+  jobs.push(openLinkscale({ preload: true }).catch(() => {}));
+  const toAcc = (r) => ({ id: r.id, label: r.label || r.pseudo, proxy: r.proxy || null });
+  let cached = [];
+  try { cached = JSON.parse(fs.readFileSync(accCacheFile(), 'utf8')) || []; } catch (e) {}
+  if (cached.length) jobs.push(Promise.all(cached.map((r) => openAccount(toAcc(r), { preload: true }).catch(() => {}))));
   try {
     const rows = await rpc('app_accounts');
     const list = (rows || []).map((r) => (r && r.id !== undefined ? r : null)).filter((r) => r && r.status !== 'disabled');
-    if (!list.length) return;
-    warmed = true;
-    for (const r of list) { try { await openAccount({ id: r.id, label: r.label || r.pseudo, proxy: r.proxy || null }, { preload: true }); } catch (e) {} }
-    try { await openFansquare({ preload: true }); } catch (e) {}
-    try { await openLinkscale({ preload: true }); } catch (e) {}
-  } catch (e) { /* pas encore identifié : on réessaiera après la connexion */ }
+    try { fs.writeFileSync(accCacheFile(), JSON.stringify(list.map((r) => ({ id: r.id, label: r.label, pseudo: r.pseudo, proxy: r.proxy || null })))); } catch (e) {}
+    const have = new Set(cached.map((r) => String(r.id)));
+    jobs.push(Promise.all(list.filter((r) => !have.has(String(r.id))).map((r) => openAccount(toAcc(r), { preload: true }).catch(() => {}))));
+  } catch (e) { warmed = false; /* liste pas encore disponible : les vues déjà lancées sont gardées, on réessaiera */ }
+  await Promise.all(jobs);
 }
 handle('accounts:list', async () => {
   const rows = await rpc('app_accounts');
@@ -411,7 +425,7 @@ async function openLinkscale({ rect, url, preload = false } = {}) {
   } catch (e) {}
   const view = new WebContentsView({ webPreferences: { session: lsSes(), contextIsolation: true, nodeIntegration: false, sandbox: true } });
   try { view.setBackgroundColor('#05050f'); } catch (e) {}
-  win.contentView.addChildView(view);
+  win.contentView.addChildView(view); boost(view);
   const wc = view.webContents;
   /* connexion « Continuer avec Google » : Google refuse les navigateurs intégrés qui se déclarent « Electron » → on se présente comme Chrome, et la fenêtre de connexion Google s'ouvre DANS l'app (même profil), plus dans le navigateur */
   const ua = String(lsSes().getUserAgent() || wc.getUserAgent()).replace(/\s?Electron\/\S+/i, '').replace(/\s?[Ss]irenmy\S*/g, '').replace(/\s+/g, ' ').trim();
@@ -524,7 +538,7 @@ async function openFansquare({ rect, url, preload = false } = {}) {
   const ses = fsSes();
   const view = new WebContentsView({ webPreferences: { session: ses, contextIsolation: true, nodeIntegration: false, sandbox: true } });
   try { view.setBackgroundColor('#15171c'); } catch (e) {}
-  win.contentView.addChildView(view);
+  win.contentView.addChildView(view); boost(view);
   const wc = view.webContents;
   fsWire(wc);
   const info = { state: 'init', url: '', title: '', err: '', logs: [] };
@@ -569,7 +583,7 @@ let authReady = Promise.resolve();
 app.whenReady().then(() => {
   authReady = (async () => { try { const rt = loadRefresh(); if (rt) setAuth(await sb('/auth/v1/token?grant_type=refresh_token', { body: { refresh_token: rt } })); } catch (e) {} })();
   createWindow();
-  authReady.then(() => setTimeout(warmup, 1500));
+  authReady.then(() => setTimeout(warmup, 150));
   pollUpdates(); setInterval(pollUpdates, 10000);
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 });
