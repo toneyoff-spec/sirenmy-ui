@@ -250,6 +250,27 @@ function gate(rec) {
   };
   step();
 }
+const EMPTY_PROBE = '(' + (function () {
+  try {
+    if (!/^https:\/\/creators\.mym\.fans\/app/.test(location.href)) return 'x';
+    const t = (document.body && document.body.innerText) || '';
+    return /nothing here|rien ici/i.test(t) ? 'empty' : 'ok';
+  } catch (e) { return 'x'; }
+}).toString() + ')()';
+// Si la page MYM reste sur « There is nothing here » (le clic sur « profil » ne suffit pas), on recharge une fois : c'est ce que ferait l'utilisateur à la main.
+function homeWatch(id) {
+  const rec = views.get(id); if (!rec || rec.hw) return; rec.hw = true;
+  const t0 = Date.now(); let n = 0;
+  const iv = setInterval(async () => {
+    if (views.get(id) !== rec || Date.now() - t0 > 45000) return clearInterval(iv);
+    try {
+      const wc = rec.view.webContents; if (wc.isDestroyed() || wc.isLoading()) return;
+      const st = await wc.executeJavaScript(EMPTY_PROBE);
+      n = st === 'empty' ? n + 1 : 0;
+      if (n >= 4 && !rec.reloaded) { rec.reloaded = true; n = 0; wc.reload(); }
+    } catch (e) {}
+  }, 800);
+}
 async function openAccount(acc, { force = false, preload = false } = {}) {
   const id = String(acc.id);
   let rec = views.get(id);
@@ -279,7 +300,7 @@ async function openAccount(acc, { force = false, preload = false } = {}) {
   const info = { state: 'init', url: '', title: '', err: '', logs: [] };
   const lg = (t) => { info.logs.push(String(t).slice(0, 200)); if (info.logs.length > 6) info.logs.shift(); };
   wc.on('did-start-loading', () => { info.state = 'chargement'; });
-  wc.on('did-stop-loading', () => { wc.executeJavaScript(HOME_JS).catch(() => {}); info.state = 'chargé'; info.url = wc.getURL(); const r = views.get(id); if (r) r.zoom = 0; layout(); });
+  wc.on('did-stop-loading', () => { wc.executeJavaScript(HOME_JS).catch(() => {}); homeWatch(id); info.state = 'chargé'; info.url = wc.getURL(); const r = views.get(id); if (r) r.zoom = 0; layout(); });
   wc.on('did-navigate', (_e, u) => { info.url = u; });
   wc.on('dom-ready', () => { wc.executeJavaScript(POLISH_JS).catch(() => {}); wc.executeJavaScript(HOME_JS).catch(() => {}); });
   wc.on('page-title-updated', (_e, t) => { info.title = t; });
