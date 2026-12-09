@@ -579,6 +579,13 @@ handle('fs:logout', async () => {
 handle('sql', async ({ q }) => { await authReady; return await rpc('app_sql', { q }); });
 handle('drive:token', async () => { await authReady; return await token(); });
 handle('ui:version', async () => uiVersion);
+handle('app:icon', async ({ png }) => { // icône du Dock / de la fenêtre, choisie dans Réglages > Icônes
+  const { nativeImage } = require('electron');
+  const img = nativeImage.createFromDataURL(String(png || ''));
+  if (img.isEmpty()) throw new Error('icône invalide');
+  if (process.platform === 'darwin' && app.dock) app.dock.setIcon(img); else if (win) win.setIcon(img);
+  return true;
+});
 handle('view:hide', async () => { activeId = null; layout(); return true; });
 
 let authReady = Promise.resolve();

@@ -29,6 +29,7 @@ contextBridge.exposeInMainWorld('sirenmy', {
   fsLogout: () => call('fs:logout'),
   driveToken: () => call('drive:token'),
   uiVersion: () => call('ui:version'),
+  setIcon: (png) => call('app:icon', { png }),
   winDrag: (phase, dx, dy) => ipcRenderer.send('win:drag', { phase, dx, dy }),
   platform: process.platform,
 });
