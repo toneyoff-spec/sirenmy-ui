@@ -82,6 +82,8 @@ async function checkUI(j) {
     fs.writeFileSync(path.join(dir, 'index.html'), html, 'utf8');
     fs.writeFileSync(path.join(uiRoot(), 'current.json'), JSON.stringify({ version: String(j.version) }));
     uiVersion = String(j.version);
+    /* mise à jour à chaud : on recharge seulement l'interface (≈ 1 s), sans redémarrer tout le noyau ni les pages MYM intégrées */
+    try { if (win && !win.isDestroyed()) { activeId = null; try { layout(); } catch (e) {} win.loadFile(uiEntry()); return; } } catch (e) {}
     setTimeout(() => { try { app.relaunch(); } catch (e) {} app.exit(0); }, 400);
   } catch (e) {}
 }
