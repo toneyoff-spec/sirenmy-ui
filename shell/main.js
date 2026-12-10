@@ -585,6 +585,7 @@ handle('fs:logout', async () => {
   return true;
 });
 handle('sql', async ({ q }) => { await authReady; return await rpc('app_sql', { q }); });
+handle('rpc', async ({ fn, args }) => { await authReady; if (!/^app_[a-z0-9_]+$/.test(String(fn))) throw new Error('fonction refusée'); return await rpc(String(fn), args || {}); });
 handle('drive:token', async () => { await authReady; return await token(); });
 handle('ui:version', async () => uiVersion);
 handle('app:icon', async ({ png }) => { // icône du Dock / de la fenêtre, choisie dans Réglages > Icônes

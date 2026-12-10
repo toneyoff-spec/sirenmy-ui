@@ -13,6 +13,7 @@ contextBridge.exposeInMainWorld('sirenmy', {
   embed: (acc, rect) => call('embed:show', { acc, rect }),
   embedRect: (rect) => call('embed:rect', { rect }),
   sql: (q) => call('sql', { q }),
+  rpc: (fn, args) => call('rpc', { fn, args }),
   embedInfo: () => call('embed:info'),
   embedHide: () => call('embed:hide'),
   embedSnap: () => call('embed:snap'),
