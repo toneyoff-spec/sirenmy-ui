@@ -602,6 +602,12 @@ async function fsView() {
   if (!rec) throw new Error('FansSquare indisponible');
   // vue cachée : on lui donne une vraie taille d'écran (hors champ) pour que Fansquare affiche sa version bureau
   if (activeId !== 'fs') { try { rec.view.setBounds({ x: -4000, y: 0, width: 1360, height: 900 }); } catch (e) {} }
+  // dans tous les cas on force une fenêtre « bureau » virtuelle (CDP) pour que Fansquare affiche la version large
+  try {
+    const wc0 = rec.view.webContents; const d = wc0.debugger;
+    try { d.attach('1.3'); } catch (e) { if (!/already/i.test(String(e.message))) throw e; }
+    await d.sendCommand('Emulation.setDeviceMetricsOverride', { width: 1360, height: 900, deviceScaleFactor: 1, mobile: false });
+  } catch (e) { fsJobLog('emul: ' + e.message); }
   return rec.view.webContents;
 }
 const fsSleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -621,6 +627,10 @@ async function fsProbe(params) {
       res[res.length - 1].asked = String(u).replace(/^https:\/\/app\.fansquare\.so/, '');
     }
     return { tries: res };
+  }
+  if (params && params.eval) { // exploration (admin) : exécute un court script dans la page et renvoie son résultat
+    const r = await fsTO(wc.executeJavaScript('(async()=>{' + String(params.eval) + '})()', true), 40000, 'eval').catch((e) => ({ err: String(e.message || e) }));
+    return { eval: r };
   }
   for (const label of ((params && params.click) || []).slice(0, 4)) {
     await fsEval(wc, (t) => { const el = [...document.querySelectorAll('button,[role=button],a,[role=menuitem],[role=tab],li,div,span')].filter((e) => e.offsetWidth && (e.innerText || '').trim() === t).sort((a, b) => a.innerText.length - b.innerText.length)[0]; if (el) el.click(); return !!el; }, String(label));
