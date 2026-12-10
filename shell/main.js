@@ -605,16 +605,18 @@ async function fsView() {
   return rec.view.webContents;
 }
 const fsSleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const fsEval = (wc, fn, arg) => wc.executeJavaScript('(' + fn.toString() + ')(' + JSON.stringify(arg === undefined ? null : arg) + ')', true);
+const fsTO = (p, ms, what) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('délai dépassé : ' + what)), ms))]);
+const fsEval = (wc, fn, arg) => fsTO(wc.executeJavaScript('(' + fn.toString() + ')(' + JSON.stringify(arg === undefined ? null : arg) + ')', true), 20000, 'page');
+const fsLoad = (wc, u) => fsTO(wc.loadURL(u), 25000, 'chargement').catch(() => {});
 // photographie lisible de la page (lecture seule) : textes cliquables, champs fichier, contour du texte avec classes
 async function fsProbe(params) {
   const wc = await fsView();
-  if (params && params.url && FS_OK.test(String(params.url))) { await wc.loadURL(String(params.url)).catch(() => {}); await fsSleep(Number(params.wait) || 3500); }
+  if (params && params.url && FS_OK.test(String(params.url))) { await fsLoad(wc, String(params.url)); await fsSleep(Number(params.wait) || 3500); }
   if (params && Array.isArray(params.urls)) { // essai de plusieurs adresses : on note où chacune atterrit (lecture seule)
     const res = [];
     for (const u of params.urls.slice(0, 14)) {
       if (!FS_OK.test(String(u))) continue;
-      await wc.loadURL(String(u)).catch(() => {}); await fsSleep(Number(params.wait) || 2800);
+      await fsLoad(wc, String(u)); await fsSleep(Number(params.wait) || 2800);
       res.push(await fsEval(wc, () => ({ final: location.pathname + location.search, title: document.title, has: ['Cloud', 'Collections', 'Importer'].filter((t) => (document.body.innerText || '').includes(t)) })).catch(() => ({ final: '?' })));
       res[res.length - 1].asked = String(u).replace(/^https:\/\/app\.fansquare\.so/, '');
     }
