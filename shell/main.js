@@ -600,6 +600,8 @@ async function fsView() {
   let rec = views.get('fs');
   if (!rec) { await openFansquare({ preload: true }); rec = views.get('fs'); for (let i = 0; i < 40 && rec && rec.info.state !== 'chargé'; i++) await new Promise((r) => setTimeout(r, 500)); }
   if (!rec) throw new Error('FansSquare indisponible');
+  // vue cachée : on lui donne une vraie taille d'écran (hors champ) pour que Fansquare affiche sa version bureau
+  if (activeId !== 'fs') { try { rec.view.setBounds({ x: -4000, y: 0, width: 1360, height: 900 }); } catch (e) {} }
   return rec.view.webContents;
 }
 const fsSleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -631,6 +633,7 @@ async function fsProbe(params) {
     return {
       url: location.href, title: document.title,
       links: [...new Set([...document.querySelectorAll('a[href]')].map((a) => a.getAttribute('href')))].slice(0, 60),
+      aria: [...document.querySelectorAll('[aria-label],[data-testid],[title]')].filter(vis).map((e) => (e.tagName.toLowerCase() + '|' + (e.getAttribute('aria-label') || '') + '|' + (e.getAttribute('data-testid') || '') + '|' + (e.getAttribute('title') || ''))).slice(0, 80),
       buttons: [...document.querySelectorAll('button,[role=button]')].filter(vis).map(txt).filter(Boolean).slice(0, 60),
       fileInputs: [...document.querySelectorAll('input[type=file]')].map((i) => ({ accept: i.accept, multiple: i.multiple, hidden: !vis(i), parent: String(i.parentElement && i.parentElement.className || '').slice(0, 70) })),
       leaves,
