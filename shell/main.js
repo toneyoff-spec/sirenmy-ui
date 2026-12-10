@@ -248,7 +248,10 @@ function gate(rec) {
     let login = false;
     try { login = await rec.view.webContents.executeJavaScript("!!document.querySelector('input[type=password]')"); } catch (e) {}
     const ready = rec.info.state === 'chargé' || rec.info.state === 'échec';
-    if ((ready && !login) || Date.now() - t0 > 7000) { rec.gate = false; layout(); return; }
+    /* page « There is nothing here » : on ne la montre jamais, on la répare d'abord (la zone affiche « Ouverture du compte MYM… » en attendant), 20 s max */
+    const empty = ready && !login && (await probe(rec)) === 'empty';
+    if (empty && !rec.healing) { rec.healing = true; heal(String(rec.acc.id), rec, 20000).catch(() => {}).then(() => { rec.healing = false; }); }
+    if ((ready && !login && !empty) || Date.now() - t0 > (empty ? 20000 : 7000)) { rec.gate = false; layout(); return; }
     setTimeout(step, 150);
   };
   step();
@@ -260,6 +263,39 @@ const EMPTY_PROBE = '(' + (function () {
     return /nothing here|rien ici/i.test(t) ? 'empty' : 'ok';
   } catch (e) { return 'x'; }
 }).toString() + ')()';
+const PROFIL_JS = `(function(){ try { const els = Array.from(document.querySelectorAll('a,button,div,span')).filter((e) => (e.textContent || '').trim().toLowerCase() === 'profil' && e.getBoundingClientRect().width > 0); const el = els[els.length - 1]; if (el) { (el.closest('a,button') || el).click(); return true; } } catch (e) {} return false; })()`;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function probe(rec) { try { const wc = rec.view.webContents; if (wc.isDestroyed()) return 'x'; return await wc.executeJavaScript(EMPTY_PROBE); } catch (e) { return 'x'; } }
+/* répare une page MYM restée vide : clic sur « profil », puis rechargement, puis renouvellement de la session, puis retour à l'accueil */
+async function heal(id, rec, maxMs) {
+  const t0 = Date.now(); let n = 0;
+  while (views.get(id) === rec && Date.now() - t0 < maxMs) {
+    const wc = rec.view.webContents; if (wc.isDestroyed()) return 'x';
+    if (wc.isLoading()) { await sleep(300); continue; }
+    const st = await probe(rec); if (st !== 'empty') return st;
+    n++;
+    try {
+      if (n === 1 || n === 3) await wc.executeJavaScript(PROFIL_JS);
+      else if (n === 5) wc.reload();
+      else if (n === 11 && auth) { try { const r = await rpc('app_mym_session', { p_account: id }); const d = r && r.ok !== undefined ? (r.ok ? r.data : null) : r; if (d && d.idToken) await injectCookies(wc.session, d); } catch (e) {} wc.loadURL(cfg.MYM_HOME).catch(() => {}); }
+      else if (n === 16) wc.loadURL(cfg.MYM_HOME).catch(() => {});
+    } catch (e) {}
+    await sleep(700);
+  }
+  return 'empty';
+}
+/* contrôle de fond : les pages MYM préchargées qui sont retombées sur « nothing here » sont réparées avant qu'on les ouvre */
+let bgBusy = false;
+setInterval(async () => {
+  if (bgBusy || !auth) return; bgBusy = true;
+  try {
+    for (const [id, rec] of views) {
+      if (id === 'ls' || id === 'fs' || String(id) === String(activeId) || rec.healing || rec.gate) continue;
+      try { if (rec.view.webContents.isDestroyed() || rec.view.webContents.isLoading()) continue; } catch (e) { continue; }
+      if ((await probe(rec)) === 'empty') { rec.healing = true; try { await heal(String(id), rec, 12000); } finally { rec.healing = false; } }
+    }
+  } catch (e) {} finally { bgBusy = false; }
+}, 25000);
 // Si la page MYM reste sur « There is nothing here » (le clic sur « profil » ne suffit pas), on recharge une fois : c'est ce que ferait l'utilisateur à la main.
 /* pages préchargées : pas de ralentissement « arrière-plan » pendant leur chargement (elles sont hors écran) ; remis en économie d'énergie après 90 s */
 function boost(view) {
