@@ -660,6 +660,7 @@ async function fsJobTick() {
       let result;
       if (job.type === 'probe') result = await fsProbe(job.params);
       else if (job.type === 'netlog') result = await fsNetlog(job, Math.min(300, Math.max(10, Number(job.params && job.params.seconds) || 90)));
+      else if (job.type === 'relaunch') { await rpc('app_fsjob_update', { p_id: job.id, p_status: 'done', p_result: { ok: true } }); setTimeout(() => { app.relaunch(); app.exit(0); }, 800); return; }
       else throw new Error('type de tâche inconnu');
       await rpc('app_fsjob_update', { p_id: job.id, p_status: 'done', p_result: result });
     } catch (e) { await rpc('app_fsjob_update', { p_id: job.id, p_status: 'error', p_result: { error: String((e && e.message) || e).slice(0, 400) } }).catch(() => {}); }
