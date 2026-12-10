@@ -594,6 +594,77 @@ handle('app:icon', async ({ png }) => { // icône du Dock / de la fenêtre, choi
   return true;
 });
 handle('view:hide', async () => { activeId = null; layout(); return true; });
+/* ---------- tâches Fansquare (CRM → app bureau) : l'app de CHAQUE utilisateur exécute ses propres tâches avec SA session Fansquare ---------- */
+const fsJobLog = (m) => { try { console.log('[fsjob] ' + m); } catch (e) {} };
+async function fsView() {
+  let rec = views.get('fs');
+  if (!rec) { await openFansquare({ preload: true }); rec = views.get('fs'); for (let i = 0; i < 40 && rec && rec.info.state !== 'chargé'; i++) await new Promise((r) => setTimeout(r, 500)); }
+  if (!rec) throw new Error('FansSquare indisponible');
+  return rec.view.webContents;
+}
+const fsSleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const fsEval = (wc, fn, arg) => wc.executeJavaScript('(' + fn.toString() + ')(' + JSON.stringify(arg === undefined ? null : arg) + ')', true);
+// photographie lisible de la page (lecture seule) : textes cliquables, champs fichier, contour du texte avec classes
+async function fsProbe() {
+  const wc = await fsView();
+  return await fsEval(wc, () => {
+    const txt = (e) => (e.innerText || e.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 70);
+    const vis = (e) => !!(e.offsetWidth || e.offsetHeight);
+    const leaves = [];
+    const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    let n; while ((n = w.nextNode()) && leaves.length < 160) { const t = n.nodeValue.trim(); if (t && n.parentElement && vis(n.parentElement)) leaves.push({ t: t.slice(0, 60), tag: n.parentElement.tagName.toLowerCase(), cls: String(n.parentElement.className || '').slice(0, 70), role: n.parentElement.getAttribute('role') || '' }); }
+    return {
+      url: location.href, title: document.title,
+      buttons: [...document.querySelectorAll('button,[role=button]')].filter(vis).map(txt).filter(Boolean).slice(0, 60),
+      fileInputs: [...document.querySelectorAll('input[type=file]')].map((i) => ({ accept: i.accept, multiple: i.multiple, hidden: !vis(i), parent: String(i.parentElement && i.parentElement.className || '').slice(0, 70) })),
+      leaves,
+    };
+  });
+}
+// enregistre les appels réseau de la page (XHR / fetch / uploads) pendant N secondes : sert à repérer les vraies adresses utilisées par Fansquare
+async function fsNetlog(job, seconds) {
+  const wc = await fsView();
+  const dbg = wc.debugger; const out = []; const pend = new Map();
+  const skip = /sentry|posthog|google|gstatic|intercom|segment|hotjar|clarity|datadog|doubleclick|facebook|crisp|stripe|mixpanel/i;
+  try { dbg.attach('1.3'); } catch (e) { if (!/already/i.test(String(e.message))) throw e; }
+  await dbg.sendCommand('Network.enable');
+  const onMsg = async (_e, method, p) => {
+    try {
+      if (method === 'Network.requestWillBeSent') {
+        const r = p.request; if (skip.test(r.url) || /\.(png|jpe?g|webp|gif|svg|css|woff2?|js|map|ico)(\?|$)/i.test(r.url)) return;
+        const h = {}; Object.keys(r.headers || {}).forEach((k) => { if (!/^(cookie|authorization|user-agent|sec-|accept|referer|origin)/i.test(k)) h[k] = String(r.headers[k]).slice(0, 80); });
+        const rec = { m: r.method, u: r.url.slice(0, 220), h, body: r.postData ? String(r.postData).slice(0, 500) : (r.hasPostData ? '(corps binaire/gros)' : ''), id: p.requestId };
+        pend.set(p.requestId, rec); out.push(rec);
+      } else if (method === 'Network.responseReceived') { const rec = pend.get(p.requestId); if (rec) { rec.s = p.response.status; rec.mt = p.response.mimeType; } }
+      else if (method === 'Network.loadingFinished') {
+        const rec = pend.get(p.requestId); if (rec && /json|text/i.test(rec.mt || '') && out.length < 150) { try { const b = await dbg.sendCommand('Network.getResponseBody', { requestId: p.requestId }); rec.r = String(b.body || '').slice(0, 700); } catch (e) {} }
+      }
+    } catch (e) {}
+  };
+  dbg.on('message', onMsg);
+  const end = Date.now() + seconds * 1000;
+  while (Date.now() < end) { await fsSleep(3000); try { await rpc('app_fsjob_update', { p_id: job.id, p_status: 'running', p_progress: { n: out.length, left: Math.round((end - Date.now()) / 1000) } }); } catch (e) {} }
+  dbg.removeListener('message', onMsg); try { dbg.detach(); } catch (e) {}
+  return { calls: out.map((x) => { const { id, ...r } = x; return r; }).slice(-120) };
+}
+let fsJobBusy = false;
+async function fsJobTick() {
+  if (fsJobBusy || !auth) return; fsJobBusy = true;
+  try {
+    const job = await rpc('app_fsjob_next');
+    if (!job || !job.id) return;
+    fsJobLog('tâche ' + job.type);
+    try {
+      let result;
+      if (job.type === 'probe') result = await fsProbe();
+      else if (job.type === 'netlog') result = await fsNetlog(job, Math.min(300, Math.max(10, Number(job.params && job.params.seconds) || 90)));
+      else throw new Error('type de tâche inconnu');
+      await rpc('app_fsjob_update', { p_id: job.id, p_status: 'done', p_result: result });
+    } catch (e) { await rpc('app_fsjob_update', { p_id: job.id, p_status: 'error', p_result: { error: String((e && e.message) || e).slice(0, 400) } }).catch(() => {}); }
+  } catch (e) { /* hors ligne : on réessaie au prochain tour */ } finally { fsJobBusy = false; }
+}
+setInterval(() => { fsJobTick(); }, 4000);
+
 
 let authReady = Promise.resolve();
 app.whenReady().then(() => {
