@@ -605,8 +605,9 @@ async function fsView() {
 const fsSleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const fsEval = (wc, fn, arg) => wc.executeJavaScript('(' + fn.toString() + ')(' + JSON.stringify(arg === undefined ? null : arg) + ')', true);
 // photographie lisible de la page (lecture seule) : textes cliquables, champs fichier, contour du texte avec classes
-async function fsProbe() {
+async function fsProbe(params) {
   const wc = await fsView();
+  if (params && params.url && FS_OK.test(String(params.url))) { await wc.loadURL(String(params.url)).catch(() => {}); await fsSleep(Number(params.wait) || 3500); }
   return await fsEval(wc, () => {
     const txt = (e) => (e.innerText || e.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 70);
     const vis = (e) => !!(e.offsetWidth || e.offsetHeight);
@@ -615,6 +616,7 @@ async function fsProbe() {
     let n; while ((n = w.nextNode()) && leaves.length < 160) { const t = n.nodeValue.trim(); if (t && n.parentElement && vis(n.parentElement)) leaves.push({ t: t.slice(0, 60), tag: n.parentElement.tagName.toLowerCase(), cls: String(n.parentElement.className || '').slice(0, 70), role: n.parentElement.getAttribute('role') || '' }); }
     return {
       url: location.href, title: document.title,
+      links: [...new Set([...document.querySelectorAll('a[href]')].map((a) => a.getAttribute('href')))].slice(0, 60),
       buttons: [...document.querySelectorAll('button,[role=button]')].filter(vis).map(txt).filter(Boolean).slice(0, 60),
       fileInputs: [...document.querySelectorAll('input[type=file]')].map((i) => ({ accept: i.accept, multiple: i.multiple, hidden: !vis(i), parent: String(i.parentElement && i.parentElement.className || '').slice(0, 70) })),
       leaves,
@@ -656,7 +658,7 @@ async function fsJobTick() {
     fsJobLog('tâche ' + job.type);
     try {
       let result;
-      if (job.type === 'probe') result = await fsProbe();
+      if (job.type === 'probe') result = await fsProbe(job.params);
       else if (job.type === 'netlog') result = await fsNetlog(job, Math.min(300, Math.max(10, Number(job.params && job.params.seconds) || 90)));
       else throw new Error('type de tâche inconnu');
       await rpc('app_fsjob_update', { p_id: job.id, p_status: 'done', p_result: result });
