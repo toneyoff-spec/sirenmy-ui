@@ -757,7 +757,9 @@ async function fsImportMedia(job) {
   } finally { try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) {} }
   const res = { media: out };
   if (p.link) { // test : rattache le média à un script existant
-    res.link = await fsSrv('POST', '/fansquare/script', { script_id: p.link.script_id, name: p.link.name, content: p.link.content, media_ids: out.map((x) => x.id) });
+    let cid = p.link.collection_id;
+    if (!cid && p.link.new_collection) { res.coll = await fsSrv('POST', '/fansquare/collection', { creator_id: p.link.creator_id, name: p.link.new_collection }); cid = res.coll.id; }
+    res.link = await fsSrv('POST', '/fansquare/script', { script_id: p.link.script_id, collection_id: cid, name: p.link.name, content: p.link.content, media_ids: out.map((x) => x.id) });
   }
   return res;
 }
