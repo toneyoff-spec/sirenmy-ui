@@ -298,7 +298,9 @@ async function openAccount(acc, { force = false, preload = false } = {}) {
   else await ses.setProxy({ mode: 'system' });
 
   // Connexion automatique si on est identifié ; sinon la session du profil (persistante) est utilisée : on se connecte une seule fois.
-  if (auth) {
+  let hasSess = false; /* session déjà présente et valide (cookies persistants) : on saute la reconnexion distante, la page s'ouvre directement */
+  try { const ck = await ses.cookies.get({ url: cfg.MYM_ORIGIN }); hasSess = ck.some((c) => /\.refreshToken$/.test(c.name) && c.value && (!c.expirationDate || c.expirationDate > Date.now() / 1000 + 86400)); } catch (e) {}
+  if (auth && !hasSess) {
     try {
       const s = (await rpc('app_mym_session', { p_account: id }));
       const data = s && s.ok !== undefined ? (s.ok ? s.data : null) : s;
