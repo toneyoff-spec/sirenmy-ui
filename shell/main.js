@@ -744,14 +744,14 @@ async function fsImportMedia(job) {
       list = [{ name: 'test-sirenmy.png', local: fp }];
     }
     for (let i = 0; i < list.length; i++) {
-      const f = list[i]; let fp = f.local;
+      const f = list[i]; let fp = p.test ? f.local : null;
       if (!fp) { // téléchargement depuis le Drive de l'équipe
-        const r = await net.fetch(String(f.url), { headers: { authorization: 'Bearer ' + await token(), 'x-role': 'admin' } });
+        const fu = String(f.url); const r = await net.fetch(fu, fu.startsWith(FS_SRV) ? { headers: { authorization: 'Bearer ' + await token(), 'x-role': 'admin' } } : {});
         if (!r.ok) throw new Error('téléchargement ' + r.status);
         fp = path.join(dir, String(i).padStart(3, '0') + '-' + String(f.name || 'media').replace(/[^\w.\-]+/g, '_')); fs.writeFileSync(fp, Buffer.from(await r.arrayBuffer()));
       }
       const id = await fsUploadOne(wc, fp, () => {});
-      out.push({ name: f.name, id, ref: f.ref || null });
+      out.push({ name: f.name, id, ref: (f.ref === undefined ? null : f.ref) });
       await rpc('app_fsjob_update', { p_id: job.id, p_status: 'running', p_progress: { done: i + 1, total: list.length } }).catch(() => {});
     }
   } finally { try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) {} }
