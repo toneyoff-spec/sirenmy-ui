@@ -277,6 +277,11 @@ function homeWatch(id) {
       const st = await wc.executeJavaScript(EMPTY_PROBE);
       n = st === 'empty' ? n + 1 : 0;
       if (n >= 4 && !rec.reloaded) { rec.reloaded = true; n = 0; wc.reload(); }
+      else if (n >= 4 && !rec.reinj && auth) { /* toujours vide : session MYM périmée → on la renouvelle puis on rouvre le profil */
+        rec.reinj = true; n = 0;
+        try { const s = await rpc('app_mym_session', { p_account: id }); const d = s && s.ok !== undefined ? (s.ok ? s.data : null) : s; if (d && d.idToken) await injectCookies(wc.session, d); } catch (e) {}
+        wc.loadURL(cfg.MYM_HOME).catch(() => {});
+      }
     } catch (e) {}
   }, 800);
 }
