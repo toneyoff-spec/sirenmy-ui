@@ -387,7 +387,7 @@ async function warmup() {
     try { fs.writeFileSync(accCacheFile(), JSON.stringify(list.map((r) => ({ id: r.id, label: r.label, pseudo: r.pseudo, proxy: r.proxy || null })))); } catch (e) {}
     const have = new Set(cached.map((r) => String(r.id)));
     jobs.push(Promise.all(list.filter((r) => !have.has(String(r.id))).map((r) => openAccount(toAcc(r), { preload: true }).catch(() => {}))));
-  } catch (e) { warmed = false; /* liste pas encore disponible : les vues déjà lancées sont gardées, on réessaiera */ }
+  } catch (e) { warmed = false; /* liste pas encore disponible : les vues déjà lancées sont gardées, on réessaie toute seule */ setTimeout(() => { try { warmup(); } catch (er) {} }, 4000); }
   await Promise.all(jobs);
 }
 handle('accounts:list', async () => {
