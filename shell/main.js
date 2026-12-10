@@ -629,8 +629,9 @@ async function fsProbe(params) {
     return { tries: res };
   }
   if (params && params.eval) { // exploration (admin) : exécute un court script dans la page et renvoie son résultat
-    const r = await fsTO(wc.executeJavaScript('(async()=>{' + String(params.eval) + '})()', true), 40000, 'eval').catch((e) => ({ err: String(e.message || e) }));
-    return { eval: r };
+    const cap = params.net ? await fsNetStart(wc, Number(params.net) || 700) : null;
+    const r = await fsTO(wc.executeJavaScript('(async()=>{' + String(params.eval) + '})()', true), 90000, 'eval').catch((e) => ({ err: String(e.message || e) }));
+    return cap ? { eval: r, net: cap.stop() } : { eval: r };
   }
   for (const label of ((params && params.click) || []).slice(0, 4)) {
     await fsEval(wc, (t) => { const el = [...document.querySelectorAll('button,[role=button],a,[role=menuitem],[role=tab],li,div,span')].filter((e) => e.offsetWidth && (e.innerText || '').trim() === t).sort((a, b) => a.innerText.length - b.innerText.length)[0]; if (el) el.click(); return !!el; }, String(label));
@@ -651,6 +652,27 @@ async function fsProbe(params) {
       leaves,
     };
   });
+}
+// capture réseau réutilisable : renvoie { stop() → liste des appels }
+async function fsNetStart(wc, wantBodies) {
+  const dbg = wc.debugger; const out = []; const pend = new Map();
+  const skip = /sentry|posthog|google|gstatic|intercom|segment|hotjar|clarity|datadog|doubleclick|facebook|crisp|stripe|mixpanel|presence/i;
+  try { dbg.attach('1.3'); } catch (e) { if (!/already/i.test(String(e.message))) throw e; }
+  await dbg.sendCommand('Network.enable');
+  const onMsg = async (_e, method, p) => {
+    try {
+      if (method === 'Network.requestWillBeSent') {
+        const r = p.request; if (skip.test(r.url) || /\.(png|jpe?g|webp|gif|svg|css|woff2?|js|map|ico)(\?|$)/i.test(r.url)) return;
+        const rec = { m: r.method, u: r.url.slice(0, 260), body: r.postData ? String(r.postData).slice(0, 600) : (r.hasPostData ? '(corps binaire/gros)' : ''), id: p.requestId };
+        pend.set(p.requestId, rec); out.push(rec);
+      } else if (method === 'Network.responseReceived') { const rec = pend.get(p.requestId); if (rec) { rec.s = p.response.status; rec.mt = p.response.mimeType; } }
+      else if (method === 'Network.loadingFinished') {
+        const rec = pend.get(p.requestId); if (rec && /json|text/i.test(rec.mt || '') && out.length < 200) { try { const b = await dbg.sendCommand('Network.getResponseBody', { requestId: p.requestId }); rec.r = String(b.body || '').slice(0, wantBodies || 700); } catch (e) {} }
+      }
+    } catch (e) {}
+  };
+  dbg.on('message', onMsg);
+  return { stop() { dbg.removeListener('message', onMsg); return out.map((x) => { const { id, ...r } = x; return r; }).slice(-120); } };
 }
 // enregistre les appels réseau de la page (XHR / fetch / uploads) pendant N secondes : sert à repérer les vraies adresses utilisées par Fansquare
 async function fsNetlog(job, seconds) {
