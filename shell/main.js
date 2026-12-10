@@ -544,7 +544,7 @@ async function openFansquare({ rect, url, preload = false } = {}) {
   let rec = views.get('fs');
   if (rec && rec.part !== 'persist:fansquare-' + fsUid()) { try { win.contentView.removeChildView(rec.view); rec.view.webContents.close(); } catch (e) {} views.delete('fs'); rec = null; } // autre utilisateur Sirenmy sur ce poste : autre profil
   if (rec && preload) return { reused: true };
-  if (rec) { activeId = 'fs'; layout(); try { rec.view.webContents.focus(); } catch (e) {} if (url) rec.view.webContents.loadURL(url).catch(() => {}); return { reused: true }; }
+  if (rec) { activeId = 'fs'; if (!fsJobBusy) fsEmulOff(); layout(); try { rec.view.webContents.focus(); } catch (e) {} if (url) rec.view.webContents.loadURL(url).catch(() => {}); return { reused: true }; }
   const ses = fsSes();
   const view = new WebContentsView({ webPreferences: { session: ses, contextIsolation: true, nodeIntegration: false, sandbox: true } });
   try { view.setBackgroundColor('#15171c'); } catch (e) {}
@@ -611,6 +611,14 @@ async function fsView() {
     await d.sendCommand('Emulation.setDeviceMetricsOverride', { width: 1360, height: 900, deviceScaleFactor: 1, mobile: false });
   } catch (e) { fsJobLog('emul: ' + e.message); }
   return rec.view.webContents;
+}
+// rend à la vue Fansquare sa vraie taille (sinon, après une tâche, la page reste en 1360 px de large et se retrouve coupée dans le CRM)
+async function fsEmulOff() {
+  try {
+    const rec = views.get('fs'); if (!rec) return;
+    const d = rec.view.webContents.debugger;
+    if (d.isAttached()) { try { await d.sendCommand('Emulation.clearDeviceMetricsOverride'); } catch (e) {} try { d.detach(); } catch (e) {} layout(); }
+  } catch (e) {}
 }
 const fsSleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const fsTO = (p, ms, what) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('délai dépassé : ' + what)), ms))]);
@@ -780,7 +788,7 @@ async function fsJobTick() {
       else throw new Error('type de tâche inconnu');
       await rpc('app_fsjob_update', { p_id: job.id, p_status: 'done', p_result: result });
     } catch (e) { await rpc('app_fsjob_update', { p_id: job.id, p_status: 'error', p_result: { error: String((e && e.message) || e).slice(0, 400) } }).catch(() => {}); }
-  } catch (e) { /* hors ligne : on réessaie au prochain tour */ } finally { fsJobBusy = false; }
+  } catch (e) { /* hors ligne : on réessaie au prochain tour */ } finally { fsJobBusy = false; await fsEmulOff(); }
 }
 setInterval(() => { fsJobTick(); }, 4000);
 
