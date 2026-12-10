@@ -1,7 +1,8 @@
 // Sirenmy Desktop — coquille Electron : interface Sirenmy à gauche, un navigateur MYM intégré par créatrice à droite.
-const { app, BrowserWindow, WebContentsView, ipcMain, session, safeStorage, shell } = require('electron');
+const { app, BrowserWindow, WebContentsView, ipcMain, session, safeStorage, shell, net, nativeImage } = require('electron');
 const path = require('path');
 const fs = require('fs');
+const os = require('os');
 const cfg = require('./config');
 
 let win = null;
@@ -672,7 +673,7 @@ async function fsNetStart(wc, wantBodies) {
     } catch (e) {}
   };
   dbg.on('message', onMsg);
-  return { stop() { dbg.removeListener('message', onMsg); return out.map((x) => { const { id, ...r } = x; return r; }).slice(-120); } };
+  return { peek() { return out; }, stop() { dbg.removeListener('message', onMsg); return out.map((x) => { const { id, ...r } = x; return r; }).slice(-120); } };
 }
 // enregistre les appels réseau de la page (XHR / fetch / uploads) pendant N secondes : sert à repérer les vraies adresses utilisées par Fansquare
 async function fsNetlog(job, seconds) {
@@ -700,6 +701,66 @@ async function fsNetlog(job, seconds) {
   dbg.removeListener('message', onMsg); try { dbg.detach(); } catch (e) {}
   return { calls: out.map((x) => { const { id, ...r } = x; return r; }).slice(-120) };
 }
+
+/* ---------- import de médias dans le Cloud Fansquare (via l'interface web déjà connectée) ---------- */
+const FS_SRV = 'https://sirenmy-drive-api-9i70r.bunny.run';
+async function fsSrv(method, path, body) {
+  const r = await net.fetch(FS_SRV + path, { method, headers: { authorization: 'Bearer ' + await token(), 'x-role': 'admin', 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+  let j = null; try { j = await r.json(); } catch (e) {}
+  if (!r.ok) throw new Error((j && j.error) || ('serveur ' + r.status));
+  return j;
+}
+// dépose UN fichier dans le Cloud de la créatrice ouverte et renvoie l'identifiant du média
+async function fsUploadOne(wc, filePath, onTick) {
+  const cap = await fsNetStart(wc, 300); const dbg = wc.debugger;
+  try {
+    await dbg.sendCommand('DOM.enable');
+    const doc = await dbg.sendCommand('DOM.getDocument', { depth: 1 });
+    const q = await dbg.sendCommand('DOM.querySelector', { nodeId: doc.root.nodeId, selector: 'input[type=file]' });
+    if (!q.nodeId) throw new Error('champ de dépôt introuvable');
+    await dbg.sendCommand('DOM.setFileInputFiles', { files: [filePath], nodeId: q.nodeId });
+    let id = ''; const t0 = Date.now();
+    while (!id && Date.now() - t0 < 600000) {
+      await fsSleep(1500);
+      for (const c of cap.peek()) { const m = /\/v1\/media\/?\?ids=([0-9a-f-]{36})/.exec(c.u || ''); if (m) { id = m[1]; break; } }
+      if (onTick) onTick();
+    }
+    if (!id) throw new Error('dépôt trop long');
+    await fsSleep(2500);
+    return id;
+  } finally { cap.stop(); }
+}
+async function fsImportMedia(job) {
+  const p = job.params || {}; const wc = await fsView();
+  if (!/^[A-Za-z0-9_-]{6,40}$/.test(String(p.fs_creator || ''))) throw new Error('créatrice inconnue');
+  await fsLoad(wc, 'https://app.fansquare.so/cloud/' + p.fs_creator); await fsSleep(5000);
+  const dir = path.join(os.tmpdir(), 'sirenmy-fs-' + job.id.slice(0, 8)); fs.mkdirSync(dir, { recursive: true });
+  const out = [];
+  try {
+    let list = Array.isArray(p.files) ? p.files.slice(0, 40) : [];
+    if (p.test) { // fichier de test généré (petite image unie)
+      const w = 64, h = 64, buf = Buffer.alloc(w * h * 4); for (let i = 0; i < w * h; i++) { buf[i * 4] = 30; buf[i * 4 + 1] = 90 + (i % w); buf[i * 4 + 2] = 220; buf[i * 4 + 3] = 255; }
+      const fp = path.join(dir, 'test-sirenmy.png'); fs.writeFileSync(fp, nativeImage.createFromBitmap(buf, { width: w, height: h }).toPNG());
+      list = [{ name: 'test-sirenmy.png', local: fp }];
+    }
+    for (let i = 0; i < list.length; i++) {
+      const f = list[i]; let fp = f.local;
+      if (!fp) { // téléchargement depuis le Drive de l'équipe
+        const r = await net.fetch(String(f.url), { headers: { authorization: 'Bearer ' + await token(), 'x-role': 'admin' } });
+        if (!r.ok) throw new Error('téléchargement ' + r.status);
+        fp = path.join(dir, String(i).padStart(3, '0') + '-' + String(f.name || 'media').replace(/[^\w.\-]+/g, '_')); fs.writeFileSync(fp, Buffer.from(await r.arrayBuffer()));
+      }
+      const id = await fsUploadOne(wc, fp, () => {});
+      out.push({ name: f.name, id, ref: f.ref || null });
+      await rpc('app_fsjob_update', { p_id: job.id, p_status: 'running', p_progress: { done: i + 1, total: list.length } }).catch(() => {});
+    }
+  } finally { try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) {} }
+  const res = { media: out };
+  if (p.link) { // test : rattache le média à un script existant
+    res.link = await fsSrv('POST', '/fansquare/script', { script_id: p.link.script_id, name: p.link.name, content: p.link.content, media_ids: out.map((x) => x.id) });
+  }
+  return res;
+}
 let fsJobBusy = false;
 async function fsJobTick() {
   if (fsJobBusy || !auth) return; fsJobBusy = true;
@@ -711,6 +772,7 @@ async function fsJobTick() {
       let result;
       if (job.type === 'probe') result = await fsProbe(job.params);
       else if (job.type === 'netlog') result = await fsNetlog(job, Math.min(300, Math.max(10, Number(job.params && job.params.seconds) || 90)));
+      else if (job.type === 'import_media') result = await fsImportMedia(job);
       else if (job.type === 'relaunch') { await rpc('app_fsjob_update', { p_id: job.id, p_status: 'done', p_result: { ok: true } }); setTimeout(() => { app.relaunch(); app.exit(0); }, 800); return; }
       else throw new Error('type de tâche inconnu');
       await rpc('app_fsjob_update', { p_id: job.id, p_status: 'done', p_result: result });
