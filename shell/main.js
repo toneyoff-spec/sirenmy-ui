@@ -608,6 +608,16 @@ const fsEval = (wc, fn, arg) => wc.executeJavaScript('(' + fn.toString() + ')(' 
 async function fsProbe(params) {
   const wc = await fsView();
   if (params && params.url && FS_OK.test(String(params.url))) { await wc.loadURL(String(params.url)).catch(() => {}); await fsSleep(Number(params.wait) || 3500); }
+  if (params && Array.isArray(params.urls)) { // essai de plusieurs adresses : on note où chacune atterrit (lecture seule)
+    const res = [];
+    for (const u of params.urls.slice(0, 14)) {
+      if (!FS_OK.test(String(u))) continue;
+      await wc.loadURL(String(u)).catch(() => {}); await fsSleep(Number(params.wait) || 2800);
+      res.push(await fsEval(wc, () => ({ final: location.pathname + location.search, title: document.title, has: ['Cloud', 'Collections', 'Importer'].filter((t) => (document.body.innerText || '').includes(t)) })).catch(() => ({ final: '?' })));
+      res[res.length - 1].asked = String(u).replace(/^https:\/\/app\.fansquare\.so/, '');
+    }
+    return { tries: res };
+  }
   for (const label of ((params && params.click) || []).slice(0, 4)) {
     await fsEval(wc, (t) => { const el = [...document.querySelectorAll('button,[role=button],a,[role=menuitem],[role=tab],li,div,span')].filter((e) => e.offsetWidth && (e.innerText || '').trim() === t).sort((a, b) => a.innerText.length - b.innerText.length)[0]; if (el) el.click(); return !!el; }, String(label));
     await fsSleep(1800);
