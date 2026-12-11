@@ -194,7 +194,7 @@ function layout() {
     : { x: cfg.SIDEBAR_W, y: 0, width: Math.max(0, w - cfg.SIDEBAR_W), height: h };
   for (const [id, v] of views) {
     v.view.setBounds(id === activeId && !v.gate ? b : { x: -7000, y: 0, width: Math.max(900, w - 300), height: Math.max(600, h - 100) });
-    if (id === activeId && !v.gate && embedRect && id !== 'ls' && id !== 'fs') {
+    if (id === activeId && !v.gate && embedRect && id !== 'ls' && id !== 'fs' && id !== 'dc') {
       try { v.view.setBorderRadius(0); } catch (e) {}
       try { const z = Math.min(1, Math.max(0.55, b.width / 1380)); if (Math.abs((v.zoom || 0) - z) > 0.02) { v.zoom = z; v.view.webContents.setZoomFactor(z); } } catch (e) {}
     }
@@ -618,6 +618,72 @@ handle('fs:logout', async () => {
   for (const w of [...fsWins]) { try { w.close(); } catch (e) {} }
   try { await ses.clearStorageData(); await ses.clearCache(); } catch (e) {}
   const rec = views.get('fs'); if (rec) await rec.view.webContents.loadURL(FS_HOME).catch(() => {});
+  return true;
+});
+/* ---------- Discord intégré (Gestion › Chatting) : chacun se connecte avec SON compte Discord ; la session reste dans l'app (profil par utilisateur Sirenmy) ---------- */
+const DC_HOME = 'https://discord.com/app';
+const DC_OK = /^https:\/\/([^/]+\.)?(discord\.com|discordapp\.com|discord\.gg|discord\.media|hcaptcha\.com)(\/|$)/;
+const DC_PERM = new Set(['notifications', 'media', 'audioCapture', 'videoCapture', 'fullscreen', 'clipboard-sanitized-write', 'clipboard-read', 'mediaKeySystem']);
+let dcPart = null;
+function dcSes() {
+  const part = 'persist:discord-' + fsUid();
+  const ses = session.fromPartition(part);
+  if (dcPart !== part) {
+    dcPart = part;
+    try { ses.setPermissionRequestHandler((_wc, perm, cb) => cb(DC_PERM.has(perm))); ses.setPermissionCheckHandler(() => true); } catch (e) {}
+    try { const ua = String(ses.getUserAgent() || '').replace(/\s?Electron\/\S+/i, '').replace(/\s?[Ss]irenmy\S*/g, '').replace(/\s+/g, ' ').trim(); ses.setUserAgent(ua); } catch (e) {}
+  }
+  return ses;
+}
+function dcGo(wc, url) {
+  /* sans recharger la page (une conversation vocale en cours ne coupe pas) : on change l'adresse comme le ferait le routeur de Discord */
+  let u; try { u = new URL(url); } catch (e) { return; }
+  if (!DC_OK.test(url)) return;
+  const cur = wc.getURL();
+  if (/^https:\/\/discord\.com\/(app|channels)/.test(cur) && u.hostname === 'discord.com') {
+    const path = u.pathname + u.search;
+    wc.executeJavaScript('(()=>{ try { history.pushState({}, "", ' + JSON.stringify(path) + '); window.dispatchEvent(new PopStateEvent("popstate", { state: {} })); return true; } catch (e) { return false; } })()', true).catch(() => { wc.loadURL(url).catch(() => {}); });
+  } else wc.loadURL(url).catch(() => {});
+}
+async function openDiscord({ rect, url } = {}) {
+  if (rect) embedRect = rect;
+  let rec = views.get('dc');
+  if (rec && rec.part !== 'persist:discord-' + fsUid()) { try { win.contentView.removeChildView(rec.view); rec.view.webContents.close(); } catch (e) {} views.delete('dc'); rec = null; }
+  if (rec) { activeId = 'dc'; layout(); try { rec.view.webContents.focus(); } catch (e) {} if (url) dcGo(rec.view.webContents, url); return { reused: true }; }
+  if (process.platform === 'darwin') { try { require('electron').systemPreferences.askForMediaAccess('microphone').catch(() => {}); } catch (e) {} }
+  const view = new WebContentsView({ webPreferences: { session: dcSes(), contextIsolation: true, nodeIntegration: false, sandbox: true } });
+  try { view.setBackgroundColor('#313338'); } catch (e) {}
+  win.contentView.addChildView(view);
+  const wc = view.webContents;
+  /* le son d'une conversation vocale ne doit jamais être coupé quand on change de page de l'app */
+  try { wc.setBackgroundThrottling(false); } catch (e) {}
+  wc.setWindowOpenHandler(({ url: u }) => { if (DC_OK.test(u) && /^https:\/\/discord\.com\//.test(u)) { dcGo(wc, u); return { action: 'deny' }; } if (/^https?:\/\//.test(u)) shell.openExternal(u); return { action: 'deny' }; });
+  wc.on('will-navigate', (e, u) => { if (/^https?:\/\//.test(u) && !DC_OK.test(u)) { e.preventDefault(); shell.openExternal(u); } });
+  const info = { state: 'init', url: '', title: '', err: '', logs: [] };
+  wc.on('did-start-loading', () => { info.state = 'chargement'; });
+  wc.on('did-stop-loading', () => { info.state = 'chargé'; info.url = wc.getURL(); layout(); });
+  wc.on('did-navigate', (_e, u) => { info.url = u; });
+  wc.on('did-navigate-in-page', (_e, u) => { info.url = u; });
+  wc.on('page-title-updated', (_e, t) => { info.title = t; });
+  wc.on('render-process-gone', (_e, d) => { info.state = 'plantage'; info.err = d && d.reason; });
+  wc.on('did-fail-load', (_e, code, desc, u, isMain) => {
+    if (isMain) { info.state = 'échec'; info.err = desc + ' (' + code + ') ' + u; }
+    if (!isMain || code === -3 || String(u).startsWith('data:')) return;
+    const html = '<!doctype html><meta charset="utf-8"><body style="margin:0;height:100vh;display:grid;place-items:center;font:15px -apple-system,system-ui,sans-serif;background:#313338;color:#e6e6e6"><div style="max-width:420px;text-align:center;line-height:1.5">Discord ne répond pas pour le moment.<br>Vérifie ta connexion internet puis recharge la page.</div>';
+    wc.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html)).catch(() => {});
+  });
+  views.set('dc', { view, acc: { id: 'dc' }, info, part: dcPart });
+  activeId = 'dc';
+  layout();
+  wc.loadURL(url && DC_OK.test(url) ? url : DC_HOME).catch(() => {});
+  return { reused: false };
+}
+handle('dc:show', async ({ rect, url }) => openDiscord({ rect, url }));
+handle('dc:reload', async () => { const rec = views.get('dc'); if (rec) rec.view.webContents.reload(); return true; });
+handle('dc:logout', async () => {
+  const ses = dcSes();
+  try { await ses.clearStorageData(); await ses.clearCache(); } catch (e) {}
+  const rec = views.get('dc'); if (rec) await rec.view.webContents.loadURL(DC_HOME).catch(() => {});
   return true;
 });
 handle('sql', async ({ q }) => { await authReady; return await rpc('app_sql', { q }); });
