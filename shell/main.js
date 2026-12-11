@@ -283,7 +283,9 @@ function layout() {
     ? { x: Math.max(0, Math.round(embedRect.x)), y: Math.max(0, Math.round(embedRect.y)), width: Math.max(0, Math.round(embedRect.width)), height: Math.max(0, Math.round(embedRect.height)) }
     : { x: cfg.SIDEBAR_W, y: 0, width: Math.max(0, w - cfg.SIDEBAR_W), height: h };
   for (const [id, v] of views) {
-    const vis = id === activeId && !v.gate;
+    /* FansSquare pas encore chargé : on laisse voir le petit indicateur de l'interface au lieu d'un grand rectangle vide (10 s au plus) */
+    const fsWait = id === 'fs' && v.info && v.info.state !== 'chargé' && v.info.state !== 'échec' && v.info.state !== 'plantage' && Date.now() - (v.t0 || 0) < 10000;
+    const vis = id === activeId && !v.gate && !fsWait;
     const hid = { x: -7000, y: 0, width: Math.max(900, w - 300), height: Math.max(600, h - 100) };
     /* Discord : caché, la vue garde sa taille (sinon la page se remet en page à chaque défilement : clignotement, zoom bizarre) */
     if (id === 'dc') { if (vis && b.x > -2000 && b.width > 0) v.sz = { width: b.width, height: b.height }; hid.width = (v.sz && v.sz.width) || 1000; hid.height = (v.sz && v.sz.height) || 560; }
@@ -395,8 +397,9 @@ setInterval(async () => {
 }, 25000);
 // Si la page MYM reste sur « There is nothing here » (le clic sur « profil » ne suffit pas), on recharge une fois : c'est ce que ferait l'utilisateur à la main.
 /* pages préchargées : pas de ralentissement « arrière-plan » pendant leur chargement (elles sont hors écran) ; remis en économie d'énergie après 90 s */
-function boost(view) {
+function boost(view, keep) {
   try { view.webContents.setBackgroundThrottling(false); } catch (e) {}
+  if (keep) return; /* FansSquare : reste toujours « éveillé » (une seule vue) pour s'afficher tout de suite */
   setTimeout(() => { try { if (!view.webContents.isDestroyed()) view.webContents.setBackgroundThrottling(true); } catch (e) {} }, 90000);
 }
 function homeWatch(id) {
@@ -516,19 +519,22 @@ async function warmup() {
   warmed = true;
   /* tout est lancé EN PARALLÈLE et tout de suite : FansSquare et LinkScale n'attendent rien, les comptes MYM partent de la dernière liste connue (disque) pendant que la liste à jour se télécharge */
   const jobs = [];
-  jobs.push(openFansquare({ preload: true }).catch(() => {}));
-  jobs.push(openLinkscale({ preload: true }).catch(() => {}));
-  jobs.push(openDiscord({ preload: true }).catch(() => {}));
+  /* FansSquare passe en premier avec toute la puissance : les autres vues ne démarrent qu'une fois la page chargée (6 s au plus) */
+  const fsFirst = openFansquare({ preload: true }).then(async () => { for (let i = 0; i < 60; i++) { const r = views.get('fs'); if (!r || r.info.state === 'chargé' || r.info.state === 'échec') break; await new Promise((x) => setTimeout(x, 100)); } }).catch(() => {});
+  jobs.push(fsFirst);
+  const afterFs = (fn) => fsFirst.then(fn);
+  jobs.push(afterFs(() => openLinkscale({ preload: true })).catch(() => {}));
+  jobs.push(afterFs(() => openDiscord({ preload: true })).catch(() => {}));
   const toAcc = (r) => ({ id: r.id, label: r.label || r.pseudo, proxy: r.proxy || null });
   let cached = [];
   try { cached = JSON.parse(fs.readFileSync(accCacheFile(), 'utf8')) || []; } catch (e) {}
-  if (cached.length) jobs.push(Promise.all(cached.map((r) => openAccount(toAcc(r), { preload: true }).catch(() => {}))));
+  if (cached.length) jobs.push(afterFs(() => Promise.all(cached.map((r) => openAccount(toAcc(r), { preload: true }).catch(() => {})))));
   try {
     const rows = await rpc('app_accounts');
     const list = (rows || []).map((r) => (r && r.id !== undefined ? r : null)).filter((r) => r && r.status !== 'disabled');
     try { fs.writeFileSync(accCacheFile(), JSON.stringify(list.map((r) => ({ id: r.id, label: r.label, pseudo: r.pseudo, proxy: r.proxy || null })))); } catch (e) {}
     const have = new Set(cached.map((r) => String(r.id)));
-    jobs.push(Promise.all(list.filter((r) => !have.has(String(r.id))).map((r) => openAccount(toAcc(r), { preload: true }).catch(() => {}))));
+    jobs.push(afterFs(() => Promise.all(list.filter((r) => !have.has(String(r.id))).map((r) => openAccount(toAcc(r), { preload: true }).catch(() => {})))));
   } catch (e) { warmed = false; /* liste pas encore disponible : les vues déjà lancées sont gardées, on réessaie toute seule */ setTimeout(() => { try { warmup(); } catch (er) {} }, 4000); }
   await Promise.all(jobs);
 }
@@ -682,7 +688,7 @@ async function openFansquare({ rect, url, preload = false } = {}) {
   const ses = fsSes();
   const view = new WebContentsView({ webPreferences: { session: ses, contextIsolation: true, nodeIntegration: false, sandbox: true } });
   try { view.setBackgroundColor('#15171c'); } catch (e) {}
-  win.contentView.addChildView(view); boost(view);
+  win.contentView.addChildView(view); boost(view, true);
   const wc = view.webContents;
   fsWire(wc);
   const info = { state: 'init', url: '', title: '', err: '', logs: [] };
@@ -699,7 +705,7 @@ async function openFansquare({ rect, url, preload = false } = {}) {
     const html = '<!doctype html><meta charset="utf-8"><body style="margin:0;height:100vh;display:grid;place-items:center;font:15px -apple-system,system-ui,sans-serif;background:#15171c;color:#e6e6e6"><div style="max-width:460px;text-align:center;line-height:1.5"><div style="font-size:18px;font-weight:700;margin-bottom:8px">FansSquare ne s’est pas chargé</div><div style="color:#999">' + esc(desc) + ' (' + code + ')<br>Vérifie ta connexion internet.</div></div>';
     wc.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html)).catch(() => {});
   });
-  views.set('fs', { view, acc: { id: 'fs' }, info, part: fsPart });
+  views.set('fs', { view, acc: { id: 'fs' }, info, part: fsPart, t0: Date.now() }); setTimeout(layout, 10200);
   if (!preload) activeId = 'fs';
   layout();
   wc.loadURL(url && FS_OK.test(url) ? url : FS_HOME).catch(() => {});
