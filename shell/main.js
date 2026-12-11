@@ -194,6 +194,7 @@ function layout() {
     : { x: cfg.SIDEBAR_W, y: 0, width: Math.max(0, w - cfg.SIDEBAR_W), height: h };
   for (const [id, v] of views) {
     v.view.setBounds(id === activeId && !v.gate ? b : { x: -7000, y: 0, width: Math.max(900, w - 300), height: Math.max(600, h - 100) });
+    if (id === 'dc') { try { v.view.setBorderRadius(id === activeId && embedRect && embedRect.width > 0 ? 10 : 0); } catch (e) {} }
     if (id === activeId && !v.gate && embedRect && id !== 'ls' && id !== 'fs' && id !== 'dc') {
       try { v.view.setBorderRadius(0); } catch (e) {}
       try { const z = Math.min(1, Math.max(0.55, b.width / 1380)); if (Math.abs((v.zoom || 0) - z) > 0.02) { v.zoom = z; v.view.webContents.setZoomFactor(z); } } catch (e) {}
