@@ -453,7 +453,7 @@ handle('embed:show', async ({ acc, rect }) => {
   return openAccount(acc, {});
 });
 handle('embed:rect', async ({ rect }) => { embedRect = rect || null; layout(); return true; });
-handle('embed:info', async () => { const r = views.get(String(activeId)); return r ? r.info : null; });
+handle('embed:info', async () => { const r = views.get(String(activeId)); if (!r) return null; let dbg = ''; try { const b = r.view.getBounds(); dbg = 'sh=' + global.__SIREN_SHELL + ' z=' + r.view.webContents.getZoomFactor().toFixed(2) + ' dz=' + (r.dz ? r.dz.toFixed(2) : '-') + ' b=' + b.width + 'x' + b.height; } catch (e) {} return Object.assign({}, r.info, { dbg }); });
 handle('embed:snap', async () => { const r = views.get(String(activeId)); if (!r) return null; try { const img = await r.view.webContents.capturePage(); return 'data:image/jpeg;base64,' + img.toJPEG(78).toString('base64'); } catch (e) { return null; } });
 handle('embed:hide', async () => { activeId = null; embedRect = null; layout(); return true; });
 /* ---------- LinkScale intégré (tableau de bord dans l'app, profil persistant) ---------- */
