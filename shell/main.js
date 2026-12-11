@@ -917,7 +917,7 @@ async function fsNetlog(job, seconds) {
 }
 
 /* ---------- import de médias dans le Cloud Fansquare (via l'interface web déjà connectée) ---------- */
-const FS_SRV = 'https://sirenmy-drive-api-9i70r.bunny.run';
+const FS_SRV = 'https://app.sirenmy.com';
 async function fsSrv(method, path, body) {
   const r = await net.fetch(FS_SRV + path, { method, headers: { authorization: 'Bearer ' + await token(), 'x-role': 'admin', 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
   let j = null; try { j = await r.json(); } catch (e) {}
