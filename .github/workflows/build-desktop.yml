@@ -1,0 +1,67 @@
+name: Installateurs Sirenmy
+# Lancement manuel : fabrique les installateurs Mac + Windows à partir de l'interface publiée (index.html + shell/) et les publie dans une release publique.
+on:
+  workflow_dispatch:
+permissions: { contents: write }
+concurrency: { group: build-desktop, cancel-in-progress: false }
+jobs:
+  build:
+    strategy:
+      fail-fast: true
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - name: Assembler l'application
+        run: |
+          mkdir -p desktop/renderer
+          cp shell/main.js shell/preload.js shell/config.js desktop/
+          cp index.html desktop/renderer/index.html
+      - run: npm install
+        working-directory: desktop
+      - run: npx electron-builder --publish never
+        working-directory: desktop
+        env: { CSC_IDENTITY_AUTO_DISCOVERY: 'false' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sirenmy-${{ matrix.os }}
+          path: |
+            desktop/dist/*.dmg
+            desktop/dist/*.zip
+            desktop/dist/*.exe
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: art }
+      - name: Préparer les fichiers
+        run: |
+          set -e
+          V=$(node -p "require('./desktop/package.json').version")
+          mkdir -p out
+          A=$(ls art/*/*-arm64.dmg); X=$(ls art/*/*.dmg | grep -v arm64); AZ=$(ls art/*/*-arm64-mac.zip); XZ=$(ls art/*/*-mac.zip | grep -v arm64); W=$(ls art/*/*.exe)
+          cp "$A" out/Sirenmy-mac-apple-silicon.dmg; cp "$X" out/Sirenmy-mac-intel.dmg; cp "$W" out/Sirenmy-windows.exe
+          cp "$AZ" "out/Sirenmy-$V-arm64-mac.zip"; cp "$XZ" "out/Sirenmy-$V-mac.zip"; cp "$W" "out/Sirenmy-Setup-$V.exe"
+          B="https://github.com/${GITHUB_REPOSITORY}/releases/download/app-$V"
+          h() { sha256sum "$1" | cut -d' ' -f1; }
+          node -e "
+          const [V,B,a,x,w]=process.argv.slice(1);
+          const prev=(()=>{try{return JSON.parse(require('fs').readFileSync('bin.json','utf8'))}catch(e){return {}}})();
+          require('fs').writeFileSync('out/bin.json',JSON.stringify({version:V,min:prev.min||'0.0.0',mac:{arm64:{url:B+'/Sirenmy-'+V+'-arm64-mac.zip',sha256:a},x64:{url:B+'/Sirenmy-'+V+'-mac.zip',sha256:x}},win:{url:B+'/Sirenmy-Setup-'+V+'.exe',sha256:w}},null,1)+'\n')
+          " "$V" "$B" "$(h out/Sirenmy-$V-arm64-mac.zip)" "$(h out/Sirenmy-$V-mac.zip)" "$(h out/Sirenmy-Setup-$V.exe)"
+          echo "V=$V" >> $GITHUB_ENV
+          cat out/bin.json
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: app-${{ env.V }}
+          name: Sirenmy ${{ env.V }}
+          body: Installateurs de l'application de bureau Sirenmy. Après la première installation, l'app se met à jour toute seule.
+          prerelease: false
+          make_latest: true
+          files: out/*

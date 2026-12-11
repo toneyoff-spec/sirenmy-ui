@@ -1,0 +1,6 @@
+desktop/node_modules
+desktop/dist
+desktop/main.js
+desktop/preload.js
+desktop/config.js
+desktop/renderer
