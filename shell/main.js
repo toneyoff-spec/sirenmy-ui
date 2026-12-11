@@ -198,6 +198,7 @@ function layout() {
     /* Discord : caché, la vue garde sa taille (sinon la page se remet en page à chaque défilement : clignotement, zoom bizarre) */
     if (id === 'dc') { if (vis && b.x > -2000 && b.width > 0) v.sz = { width: b.width, height: b.height }; hid.width = (v.sz && v.sz.width) || 1000; hid.height = (v.sz && v.sz.height) || 560; }
     v.view.setBounds(vis && !(id === 'dc' && b.x < -2000) ? b : hid);
+    if (id === 'dc') { try { if (v.view.webContents.getZoomFactor() !== 1) v.view.webContents.setZoomFactor(1); } catch (e) {} }
     if (id === 'dc') { try { v.view.setBorderRadius(id === activeId && embedRect && embedRect.width > 0 ? 11 : 0); } catch (e) {} }
     if (id === activeId && !v.gate && embedRect && id !== 'ls' && id !== 'fs' && id !== 'dc') {
       try { v.view.setBorderRadius(0); } catch (e) {}
@@ -664,6 +665,10 @@ async function openDiscord({ rect, url, preload = false } = {}) {
   const wc = view.webContents;
   /* le son d'une conversation vocale ne doit jamais être coupé quand on change de page de l'app */
   try { wc.setBackgroundThrottling(false); } catch (e) {}
+  /* zoom verrouillé à 100 % : ni pincement, ni Cmd +/-, ni mémoire de zoom d'une ancienne session */
+  const z1 = () => { try { if (wc.getZoomFactor() !== 1) wc.setZoomFactor(1); wc.setVisualZoomLevelLimits(1, 1); } catch (e) {} };
+  z1(); wc.on('zoom-changed', (e) => { try { e.preventDefault(); } catch (x) {} z1(); }); wc.on('dom-ready', z1); wc.on('did-finish-load', z1);
+  wc.on('before-input-event', (e, inp) => { if ((inp.control || inp.meta) && /^[-+=_0]$/.test(inp.key || '')) e.preventDefault(); });
   wc.setWindowOpenHandler(({ url: u }) => { if (DC_OK.test(u) && /^https:\/\/discord\.com\//.test(u)) { dcGo(wc, u); return { action: 'deny' }; } if (/^https?:\/\//.test(u)) shell.openExternal(u); return { action: 'deny' }; });
   wc.on('will-navigate', (e, u) => { if (/^https?:\/\//.test(u) && !DC_OK.test(u)) { e.preventDefault(); shell.openExternal(u); } });
   const info = { state: 'init', url: '', title: '', err: '', logs: [] };
