@@ -193,7 +193,11 @@ function layout() {
     ? { x: Math.max(0, Math.round(embedRect.x)), y: Math.max(0, Math.round(embedRect.y)), width: Math.max(0, Math.round(embedRect.width)), height: Math.max(0, Math.round(embedRect.height)) }
     : { x: cfg.SIDEBAR_W, y: 0, width: Math.max(0, w - cfg.SIDEBAR_W), height: h };
   for (const [id, v] of views) {
-    v.view.setBounds(id === activeId && !v.gate ? b : { x: -7000, y: 0, width: Math.max(900, w - 300), height: Math.max(600, h - 100) });
+    const vis = id === activeId && !v.gate;
+    const hid = { x: -7000, y: 0, width: Math.max(900, w - 300), height: Math.max(600, h - 100) };
+    /* Discord : caché, la vue garde sa taille (sinon la page se remet en page à chaque défilement : clignotement, zoom bizarre) */
+    if (id === 'dc') { if (vis && b.x > -2000 && b.width > 0) v.sz = { width: b.width, height: b.height }; hid.width = (v.sz && v.sz.width) || 1000; hid.height = (v.sz && v.sz.height) || 560; }
+    v.view.setBounds(vis && !(id === 'dc' && b.x < -2000) ? b : hid);
     if (id === 'dc') { try { v.view.setBorderRadius(id === activeId && embedRect && embedRect.width > 0 ? 11 : 0); } catch (e) {} }
     if (id === activeId && !v.gate && embedRect && id !== 'ls' && id !== 'fs' && id !== 'dc') {
       try { v.view.setBorderRadius(0); } catch (e) {}
@@ -422,6 +426,7 @@ async function warmup() {
   const jobs = [];
   jobs.push(openFansquare({ preload: true }).catch(() => {}));
   jobs.push(openLinkscale({ preload: true }).catch(() => {}));
+  jobs.push(openDiscord({ preload: true }).catch(() => {}));
   const toAcc = (r) => ({ id: r.id, label: r.label || r.pseudo, proxy: r.proxy || null });
   let cached = [];
   try { cached = JSON.parse(fs.readFileSync(accCacheFile(), 'utf8')) || []; } catch (e) {}
@@ -646,12 +651,13 @@ function dcGo(wc, url) {
     wc.executeJavaScript('(()=>{ try { history.pushState({}, "", ' + JSON.stringify(path) + '); window.dispatchEvent(new PopStateEvent("popstate", { state: {} })); return true; } catch (e) { return false; } })()', true).catch(() => { wc.loadURL(url).catch(() => {}); });
   } else wc.loadURL(url).catch(() => {});
 }
-async function openDiscord({ rect, url } = {}) {
-  if (rect) embedRect = rect;
+async function openDiscord({ rect, url, preload = false } = {}) {
+  if (rect && !preload) embedRect = rect;
   let rec = views.get('dc');
   if (rec && rec.part !== 'persist:discord-' + fsUid()) { try { win.contentView.removeChildView(rec.view); rec.view.webContents.close(); } catch (e) {} views.delete('dc'); rec = null; }
+  if (rec && preload) return { reused: true };
   if (rec) { activeId = 'dc'; layout(); try { rec.view.webContents.focus(); } catch (e) {} if (url) dcGo(rec.view.webContents, url); return { reused: true }; }
-  if (process.platform === 'darwin') { try { require('electron').systemPreferences.askForMediaAccess('microphone').catch(() => {}); } catch (e) {} }
+  if (process.platform === 'darwin' && !preload) { try { require('electron').systemPreferences.askForMediaAccess('microphone').catch(() => {}); } catch (e) {} }
   const view = new WebContentsView({ webPreferences: { session: dcSes(), contextIsolation: true, nodeIntegration: false, sandbox: true } });
   try { view.setBackgroundColor('#313338'); } catch (e) {}
   win.contentView.addChildView(view);
@@ -674,7 +680,7 @@ async function openDiscord({ rect, url } = {}) {
     wc.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html)).catch(() => {});
   });
   views.set('dc', { view, acc: { id: 'dc' }, info, part: dcPart });
-  activeId = 'dc';
+  if (!preload) activeId = 'dc';
   layout();
   wc.loadURL(url && DC_OK.test(url) ? url : DC_HOME).catch(() => {});
   return { reused: false };
