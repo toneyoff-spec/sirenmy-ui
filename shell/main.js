@@ -116,6 +116,95 @@ async function checkShell(sv) {
   } catch (e) {} finally { shellBusy = false; }
 }
 
+/* ---------- mise à jour automatique du MOTEUR de l'app (Electron / Chromium : correctifs de sécurité), sans rien retélécharger à la main ----------
+   Le manifeste publie { bin: { version, min, mac: { arm64|x64: { url, sha256 } }, win: { url, sha256 } } }. La nouvelle version est téléchargée en arrière-plan,
+   vérifiée (empreinte SHA-256), puis installée à la prochaine fermeture de l'app (ou à l'ouverture suivante). Si la version installée est plus ancienne que « min »
+   (faille de sécurité), l'app redémarre toute seule dès que la mise à jour est prête. En cas de problème, l'ancienne version est conservée (rien n'est cassé). */
+const crypto = require('crypto');
+const cproc = require('child_process');
+const binRoot = () => path.join(app.getPath('userData'), 'update');
+const binState = () => { try { return JSON.parse(fs.readFileSync(path.join(binRoot(), 'state.json'), 'utf8')); } catch (e) { return {}; } };
+const binSave = (st) => { try { fs.mkdirSync(binRoot(), { recursive: true }); fs.writeFileSync(path.join(binRoot(), 'state.json'), JSON.stringify(st)); } catch (e) {} };
+const binLog = (m) => { try { fs.mkdirSync(binRoot(), { recursive: true }); fs.appendFileSync(path.join(binRoot(), 'update.log'), new Date().toISOString() + ' ' + m + '\n'); } catch (e) {} };
+const cmpV = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < 3; i++) { const d = (x[i] || 0) - (y[i] || 0); if (d) return d > 0 ? 1 : -1; } return 0; };
+let binBusy = false; let binApplying = false;
+const macDest = () => path.resolve(process.execPath, '..', '..', '..');
+function binAsset(b) {
+  if (process.platform === 'darwin') return b && b.mac && b.mac[process.arch === 'arm64' ? 'arm64' : 'x64'];
+  if (process.platform === 'win32') return b && b.win;
+  return null;
+}
+async function binDownload(url, dest, sha) {
+  const r = await fetch(url, { redirect: 'follow', cache: 'no-store' });
+  if (!r.ok || !r.body) throw new Error('HTTP ' + r.status);
+  const h = crypto.createHash('sha256'); const ws = fs.createWriteStream(dest); const rd = r.body.getReader();
+  for (;;) { const { done, value } = await rd.read(); if (done) break; h.update(value); if (!ws.write(value)) await new Promise((ok) => ws.once('drain', ok)); }
+  await new Promise((ok, ko) => { ws.on('error', ko); ws.end(ok); });
+  if (h.digest('hex') !== String(sha).toLowerCase()) { fs.rmSync(dest, { force: true }); throw new Error('empreinte incorrecte'); }
+}
+async function checkBin(b) {
+  if (binBusy || binApplying || !app.isPackaged || !b || !b.version) return;
+  const cur = app.getVersion();
+  if (cmpV(b.version, cur) <= 0) { const st = binState(); if (st.ready || st.tries) binSave({}); return; }
+  const a = binAsset(b); if (!a || !a.url || !a.sha256) return;
+  const st = binState();
+  if (st.ready && st.ready.version === b.version && fs.existsSync(st.ready.path)) { if (b.min && cmpV(b.min, cur) > 0) applyBin(true); return; }
+  if ((st.tries || {})[b.version] >= 3 || (st.failed || {})[b.version]) return;
+  binBusy = true;
+  try {
+    const dir = path.join(binRoot(), String(b.version)); fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(dir, { recursive: true });
+    const file = path.join(dir, process.platform === 'win32' ? 'Sirenmy-Setup.exe' : 'Sirenmy.zip');
+    binLog('téléchargement ' + b.version);
+    await binDownload(a.url, file, a.sha256);
+    let ready = file;
+    if (process.platform === 'darwin') {
+      const out = path.join(dir, 'x'); fs.mkdirSync(out, { recursive: true });
+      cproc.execFileSync('/usr/bin/ditto', ['-xk', file, out], { timeout: 120000 });
+      const nb = path.join(out, 'Sirenmy.app');
+      const plist = fs.readFileSync(path.join(nb, 'Contents', 'Info.plist'), 'utf8');
+      if (!fs.existsSync(path.join(nb, 'Contents', 'MacOS', 'Sirenmy')) || plist.indexOf('<string>' + b.version + '</string>') < 0) throw new Error('paquet invalide');
+      fs.rmSync(file, { force: true }); ready = nb;
+      try { fs.accessSync(path.dirname(macDest()), fs.constants.W_OK); fs.accessSync(macDest(), fs.constants.W_OK); } catch (e) { throw new Error('dossier non modifiable'); }
+    }
+    binSave({ ...binState(), ready: { version: b.version, path: ready } });
+    binLog('prête ' + b.version);
+    if (b.min && cmpV(b.min, cur) > 0) applyBin(true);
+  } catch (e) {
+    const s2 = binState(); s2.failed = { ...(s2.failed || {}), [b.version]: String((e && e.message) || e) }; binSave(s2);
+    binLog('échec ' + b.version + ' : ' + ((e && e.message) || e));
+    try { fs.rmSync(path.join(binRoot(), String(b.version)), { recursive: true, force: true }); } catch (e2) {}
+  } finally { binBusy = false; }
+}
+/* installe la version prête : un petit script attend la fermeture de l'app, remplace l'application (l'ancienne est gardée jusqu'au succès), puis relance si demandé */
+function applyBin(relaunch) {
+  if (binApplying) return false;
+  const st = binState(); const r = st.ready;
+  if (!r || !r.path || !fs.existsSync(r.path) || cmpV(r.version, app.getVersion()) <= 0 || ((st.tries || {})[r.version] || 0) >= 3) return false;
+  st.tries = { ...(st.tries || {}), [r.version]: ((st.tries || {})[r.version] || 0) + 1 }; binSave(st);
+  try {
+    if (process.platform === 'darwin') {
+      const sh = path.join(binRoot(), 'apply.sh');
+      fs.writeFileSync(sh, [
+        '#!/bin/sh', 'PID="$1"; NEW="$2"; DEST="$3"; RL="$4"; OLD="$DEST.ancienne"',
+        'i=0; while kill -0 "$PID" 2>/dev/null && [ $i -lt 120 ]; do sleep 0.5; i=$((i+1)); done',
+        '[ -d "$NEW" ] || exit 1', 'rm -rf "$OLD"',
+        'if mv "$DEST" "$OLD"; then',
+        '  if mv "$NEW" "$DEST"; then xattr -cr "$DEST" 2>/dev/null; rm -rf "$OLD"; else mv "$OLD" "$DEST"; fi',
+        'fi',
+        '[ "$RL" = "1" ] && open "$DEST"', 'exit 0', ''].join('\n'), { mode: 0o755 });
+      cproc.spawn('/bin/sh', [sh, String(process.pid), r.path, macDest(), relaunch ? '1' : '0'], { detached: true, stdio: 'ignore' }).unref();
+    } else if (process.platform === 'win32') {
+      const cmd = path.join(binRoot(), 'apply.cmd');
+      fs.writeFileSync(cmd, ['@echo off', 'ping -n 4 127.0.0.1 >nul', '"' + r.path + '" /S', relaunch ? 'start "" "' + process.execPath + '"' : '', ''].join('\r\n'));
+      cproc.spawn('cmd.exe', ['/c', cmd], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+    } else return false;
+  } catch (e) { binLog('échec installation : ' + ((e && e.message) || e)); return false; }
+  binApplying = true; binLog('installation ' + r.version + (relaunch ? ' + relance' : ''));
+  if (relaunch) setTimeout(() => { try { app.exit(0); } catch (e) {} }, 300);
+  return true;
+}
+app.on('before-quit', () => { if (!binApplying) applyBin(false); });
+
 /* ---------- une seule vérification toutes les 10 s (repli de 90 s si GitHub limite les demandes) ---------- */
 let backoffUntil = 0;
 async function pollUpdates() {
@@ -126,6 +215,7 @@ async function pollUpdates() {
     if (!r.ok) return;
     const j = await r.json();
     if (j && j.shell) await checkShell(j.shell);
+    if (j && j.bin) checkBin(j.bin);
     await checkUI(j);
   } catch (e) {}
 }
@@ -910,10 +1000,12 @@ setInterval(() => { fsJobTick(); }, 4000);
 
 let authReady = Promise.resolve();
 app.whenReady().then(() => {
+  /* une mise à jour déjà téléchargée la fois d'avant : on l'installe tout de suite (redémarrage quasi instantané) */
+  try { if (app.isPackaged && applyBin(true)) return; } catch (e) {}
   authReady = (async () => { try { const rt = loadRefresh(); if (rt) setAuth(await sb('/auth/v1/token?grant_type=refresh_token', { body: { refresh_token: rt } })); } catch (e) {} })();
   createWindow();
   authReady.then(() => setTimeout(warmup, 150));
   pollUpdates(); setInterval(pollUpdates, 10000);
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 });
-app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
+app.on('window-all-closed', () => { if (process.platform !== 'darwin' || (binState().ready && !binApplying)) app.quit(); });
