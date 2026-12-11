@@ -445,7 +445,7 @@ async function openAccount(acc, { force = false, preload = false } = {}) {
   const view = new WebContentsView({ webPreferences: { session: ses, contextIsolation: true, nodeIntegration: false, sandbox: true } });
   try { view.setBackgroundColor('#00000000'); } catch (e) {}
   win.contentView.addChildView(view); boost(view);
-  view.webContents.setWindowOpenHandler(({ url }) => { if (/^https:\/\/([^/]+\.)?mym\.fans\//.test(url)) { view.webContents.loadURL(url); } else { shell.openExternal(url); } return { action: 'deny' }; });
+  view.webContents.setWindowOpenHandler(({ url }) => { if (/^https:\/\/([^/]+\.)?mym\.fans\//.test(url)) { view.webContents.loadURL(url); } else if (/^https?:\/\//i.test(url)) { shell.openExternal(url); } return { action: 'deny' }; });
   const wc = view.webContents;
   const info = { state: 'init', url: '', title: '', err: '', logs: [] };
   const lg = (t) => { info.logs.push(String(t).slice(0, 200)); if (info.logs.length > 6) info.logs.shift(); };
@@ -578,7 +578,7 @@ async function openLinkscale({ rect, url, preload = false } = {}) {
   wc.setWindowOpenHandler(({ url: u }) => {
     if (LS_OK.test(u)) { wc.loadURL(u); return { action: 'deny' }; }
     if (GOOGLE.test(u)) return { action: 'allow', overrideBrowserWindowOptions: { parent: win, modal: false, width: 520, height: 720, autoHideMenuBar: true, title: 'Connexion Google', webPreferences: { session: lsSes(), contextIsolation: true, nodeIntegration: false, sandbox: true } } };
-    shell.openExternal(u); return { action: 'deny' };
+    if (/^https?:\/\//i.test(u)) shell.openExternal(u); return { action: 'deny' };
   });
   const info = { state: 'init', url: '', title: '', err: '', logs: [] };
   wc.on('did-start-loading', () => { info.state = 'chargement'; });
