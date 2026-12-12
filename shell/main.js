@@ -354,7 +354,7 @@ function gate(rec) {
     /* page « There is nothing here » : on ne la montre jamais, on la répare d'abord (la zone affiche « Ouverture du compte MYM… » en attendant), 20 s max */
     const empty = ready && !login && (await probe(rec)) === 'empty';
     if (empty && !rec.healing) { rec.healing = true; heal(String(rec.acc.id), rec, 20000).catch(() => {}).then(() => { rec.healing = false; }); }
-    if ((ready && !login && !empty) || Date.now() - t0 > (empty ? 20000 : 7000)) { rec.gate = false; layout(); return; }
+    if ((ready && !login && !empty) || Date.now() - t0 > (empty ? 20000 : 7000)) { if (ready && !login && !empty) rec.okAt = Date.now(); rec.gate = false; layout(); return; }
     setTimeout(step, 150);
   };
   step();
@@ -395,7 +395,9 @@ setInterval(async () => {
     for (const [id, rec] of views) {
       if (id === 'ls' || id === 'fs' || String(id) === String(activeId) || rec.healing || rec.gate) continue;
       try { if (rec.view.webContents.isDestroyed() || rec.view.webContents.isLoading()) continue; } catch (e) { continue; }
-      if ((await probe(rec)) === 'empty') { rec.healing = true; try { await heal(String(id), rec, 12000); } finally { rec.healing = false; } }
+      const pr = await probe(rec);
+      if (pr === 'empty') { rec.okAt = 0; rec.healing = true; try { await heal(String(id), rec, 12000); } finally { rec.healing = false; } }
+      else if (pr === 'ok' && rec.info.state === 'chargé') rec.okAt = Date.now(); /* page prête : le prochain clic sur ce compte l'affichera instantanément */
     }
   } catch (e) {} finally { bgBusy = false; }
 }, 25000);
@@ -429,7 +431,25 @@ function homeWatch(id) {
 async function openAccount(acc, { force = false, preload = false } = {}) {
   const id = String(acc.id);
   let rec = views.get(id);
-  if (rec && !force) { if (preload) return { reused: true }; activeId = id; gate(rec); layout(); rec.view.webContents.focus(); return { reused: true }; }
+  if (rec && !force) {
+    if (preload) return { reused: true };
+    activeId = id;
+    /* page déjà chargée et vérifiée : elle s'affiche tout de suite (plus d'attente de plusieurs secondes à chaque changement de compte) ; le contrôle se fait en arrière-plan et ne remet l'écran d'attente que si la page est vide ou déconnectée */
+    if (rec.okAt && rec.info.state === 'chargé') {
+      rec.gate = false; try { rec.view.webContents.setBackgroundThrottling(false); } catch (e) {}
+      layout(); try { rec.view.webContents.focus(); } catch (e) {}
+      (async () => {
+        try {
+          const wc = rec.view.webContents;
+          const login = await wc.executeJavaScript("!!document.querySelector('input[type=password]')");
+          const empty = !login && (await probe(rec)) === 'empty';
+          if ((login || empty) && views.get(id) === rec && activeId === id) { rec.okAt = 0; gate(rec); layout(); }
+        } catch (e) {}
+      })();
+      return { reused: true };
+    }
+    gate(rec); layout(); rec.view.webContents.focus(); return { reused: true };
+  }
   if (rec) { win.contentView.removeChildView(rec.view); rec.view.webContents.close(); views.delete(id); }
 
   const partition = 'persist:mym-' + id;
@@ -457,7 +477,7 @@ async function openAccount(acc, { force = false, preload = false } = {}) {
   const info = { state: 'init', url: '', title: '', err: '', logs: [] };
   const lg = (t) => { info.logs.push(String(t).slice(0, 200)); if (info.logs.length > 6) info.logs.shift(); };
   wc.on('did-start-loading', () => { info.state = 'chargement'; });
-  wc.on('did-stop-loading', () => { wc.executeJavaScript(HOME_JS).catch(() => {}); homeWatch(id); info.state = 'chargé'; info.url = wc.getURL(); const r = views.get(id); if (r) r.zoom = 0; layout(); });
+  wc.on('did-stop-loading', () => { wc.executeJavaScript(HOME_JS).catch(() => {}); homeWatch(id); setTimeout(async () => { try { const r = views.get(id); if (r && r.view === view && !wc.isDestroyed() && !wc.isLoading() && (await probe(r)) === 'ok') r.okAt = Date.now(); } catch (e) {} }, 2500); info.state = 'chargé'; info.url = wc.getURL(); const r = views.get(id); if (r) r.zoom = 0; layout(); });
   wc.on('did-navigate', (_e, u) => { info.url = u; });
   wc.on('dom-ready', () => { wc.executeJavaScript(POLISH_JS).catch(() => {}); wc.executeJavaScript(HOME_JS).catch(() => {}); });
   wc.on('page-title-updated', (_e, t) => { info.title = t; });
