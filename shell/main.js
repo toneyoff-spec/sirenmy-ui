@@ -74,6 +74,10 @@ async function checkUI(j) {
   try {
     const t = Date.now();
     if (!j || !j.version || j.version === uiVersion) return;
+    /* jamais de retour en arrière : GitHub peut servir un instant un ancien manifeste, ce qui rechargeait l'interface en boucle */
+    if (/^\d{8}-\d{6}$/.test(String(j.version)) && /^\d{8}-\d{6}$/.test(String(uiVersion)) && String(j.version) <= String(uiVersion)) return;
+    /* pas de rechargement en pleine saisie : on attend la prochaine vérification (10 s) */
+    try { if (win && !win.isDestroyed() && await win.webContents.executeJavaScript("(function(){var a=document.activeElement;return !!(document.hasFocus()&&a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)&&a.value)||!!document.querySelector('.modal')})()")) return; } catch (e) {}
     const f = await fetch(UI_BASE + 'index.html?v=' + encodeURIComponent(j.version) + '&t=' + t, { cache: 'no-store' });
     if (!f.ok) return;
     const html = await f.text();
