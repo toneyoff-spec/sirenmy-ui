@@ -96,13 +96,31 @@ async function checkUI(j) {
 /* ---------- mise à jour automatique du noyau de l'app (main/preload/config), sans réinstaller ---------- */
 const shellRoot = () => path.join(app.getPath('userData'), 'shell');
 let shellBusy = false;
-async function checkShell(sv) {
+const SHELL_TS = '20261212-112405'; /* horodatage de publication de ce noyau (remplacé à la publication) */
+let shellStamped = false;
+function stampShell() {
+  if (shellStamped) return; shellStamped = true;
+  try {
+    if (!global.__SIREN_SHELL || !/^\d{8}-\d{6}$/.test(SHELL_TS)) return;
+    const f = path.join(shellRoot(), 'current.json'); const cj = JSON.parse(fs.readFileSync(f, 'utf8'));
+    if (String(cj.version) !== String(global.__SIREN_SHELL)) return;
+    if (!cj.ts || String(cj.ts) < SHELL_TS || !cj.at) { cj.ts = SHELL_TS; if (!cj.at) cj.at = Date.now(); fs.writeFileSync(f, JSON.stringify(cj)); }
+  } catch (e) {}
+}
+async function checkShell(sv, ver) {
   if (shellBusy) return;
   shellBusy = true;
   try {
     const t = Date.now();
     const j = { version: sv };
     if (!sv || String(sv) === String(global.__SIREN_SHELL || '')) return;
+    /* jamais de retour en arrière ni de redémarrages en boucle : GitHub peut servir un instant un ancien manifeste.
+       On n'accepte qu'un noyau PLUS RÉCENT que celui déjà installé (horodatage de publication) et au plus un redémarrage toutes les 10 minutes. */
+    try {
+      const cj = JSON.parse(fs.readFileSync(path.join(shellRoot(), 'current.json'), 'utf8'));
+      if (/^\d{8}-\d{6}$/.test(String(ver || '')) && /^\d{8}-\d{6}$/.test(String(cj.ts || '')) && String(ver) <= String(cj.ts)) return;
+      if (cj.at && Date.now() - Number(cj.at) < 600000) return;
+    } catch (e) {}
     const files = {};
     for (const f of ['main.js', 'preload.js', 'config.js']) {
       const r = await fetch(UI_BASE + 'shell/' + f + '?v=' + encodeURIComponent(j.version) + '&t=' + t, { cache: 'no-store' });
@@ -114,7 +132,7 @@ async function checkShell(sv) {
     const dir = path.join(shellRoot(), String(j.version));
     fs.mkdirSync(dir, { recursive: true });
     for (const f of Object.keys(files)) fs.writeFileSync(path.join(dir, f), files[f], 'utf8');
-    fs.writeFileSync(path.join(shellRoot(), 'current.json'), JSON.stringify({ version: String(j.version), app: app.getVersion() }));
+    fs.writeFileSync(path.join(shellRoot(), 'current.json'), JSON.stringify({ version: String(j.version), app: app.getVersion(), ts: String(ver || ''), at: Date.now() }));
     app.relaunch();
     app.exit(0);
   } catch (e) {} finally { shellBusy = false; }
@@ -212,13 +230,14 @@ app.on('before-quit', () => { if (!binApplying) applyBin(false); });
 /* ---------- une seule vérification toutes les 10 s (repli de 90 s si GitHub limite les demandes) ---------- */
 let backoffUntil = 0;
 async function pollUpdates() {
+  stampShell();
   if (Date.now() < backoffUntil) return;
   try {
     const r = await fetch(UI_BASE + 'manifest.json?t=' + Date.now(), { cache: 'no-store' });
     if (r.status === 429 || r.status >= 500) { backoffUntil = Date.now() + 90000; return; }
     if (!r.ok) return;
     const j = await r.json();
-    if (j && j.shell) await checkShell(j.shell);
+    if (j && j.shell) await checkShell(j.shell, j.version);
     if (j && j.bin) checkBin(j.bin);
     await checkUI(j);
   } catch (e) {}
