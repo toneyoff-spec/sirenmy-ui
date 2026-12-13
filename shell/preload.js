@@ -31,6 +31,7 @@ contextBridge.exposeInMainWorld('sirenmy', {
   dcShow: (rect, url) => call('dc:show', { rect, url }),
   dcReload: () => call('dc:reload'),
   dcLogout: () => call('dc:logout'),
+  dcLog: () => call('dc:log'),
   driveToken: () => call('drive:token'),
   uiVersion: () => call('ui:version'),
   setIcon: (png) => call('app:icon', { png }),

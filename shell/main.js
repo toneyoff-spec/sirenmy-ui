@@ -701,8 +701,35 @@ function fsSes() {
     fsPart = part;
     try { ses.setPermissionRequestHandler((_wc, perm, cb) => cb(FS_PERM.has(perm))); ses.setPermissionCheckHandler(() => true); } catch (e) {}
     try { const ua = String(ses.getUserAgent() || '').replace(/\s?Electron\/\S+/i, '').replace(/\s?[Ss]irenmy\S*/g, '').replace(/\s+/g, ' ').trim(); ses.setUserAgent(ua); } catch (e) {}
+    /* la session Discord doit survivre aux redémarrages : les cookies « de session » (sans date d'expiration) sont rendus persistants, et tout est écrit sur le disque toutes les minutes */
+    try {
+      ses.cookies.on('changed', (_e, c, _cause, removed) => {
+        if (removed || !c || c.expirationDate || !/(^|\.)(discord\.com|discordapp\.com|discord\.gg)$/.test(String(c.domain || '').replace(/^\./, ''))) return;
+        const host = String(c.domain || '').replace(/^\./, '');
+        ses.cookies.set({ url: 'https://' + host + (c.path || '/'), name: c.name, value: c.value, domain: c.domain, path: c.path || '/', secure: true, httpOnly: !!c.httpOnly, sameSite: c.sameSite === 'no_restriction' ? 'no_restriction' : (c.sameSite === 'strict' ? 'strict' : 'lax'), expirationDate: Date.now() / 1000 + 400 * 86400 }).catch(() => {});
+      });
+    } catch (e) {}
+    const flush = () => { try { ses.flushStorageData(); ses.cookies.flushStore().catch(() => {}); } catch (e) {} };
+    setInterval(flush, 60000); app.on('before-quit', flush);
   }
   return ses;
+}
+/* journal de la session Discord (aide à comprendre pourquoi elle saute) : date, adresse, nombre de cookies, jeton présent ou non — jamais la valeur du jeton */
+const dcLogFile = () => path.join(app.getPath('userData'), 'discord-session.log');
+function dcLog(msg) {
+  try {
+    const f = dcLogFile(); let lines = []; try { lines = fs.readFileSync(f, 'utf8').split('\n').filter(Boolean); } catch (e) {}
+    lines.push(new Date().toISOString() + ' ' + msg); fs.writeFileSync(f, lines.slice(-300).join('\n') + '\n');
+  } catch (e) {}
+}
+async function dcProbe(wc, why) {
+  try {
+    const ck = await dcSes().cookies.get({});
+    const ds = ck.filter((c) => /discord/i.test(c.domain || ''));
+    const tok = await wc.executeJavaScript('(()=>{try{const f=document.createElement("iframe");document.body.appendChild(f);const t=f.contentWindow.localStorage.getItem("token");f.remove();return t?1:0}catch(e){return -1}})()', true).catch(() => -2);
+    let u = ''; try { const x = new URL(wc.getURL()); u = x.hostname + x.pathname.replace(/\/\d{5,}/g, '/…'); } catch (e) {}
+    dcLog(why + ' · ' + u + ' · cookies ' + ds.length + ' (session ' + ds.filter((c) => !c.expirationDate).length + ') · jeton ' + (tok === 1 ? 'présent' : tok === 0 ? 'absent' : 'illisible'));
+  } catch (e) { dcLog(why + ' · sonde en erreur'); }
 }
 // ouvre / réaffiche une fenêtre FansSquare indépendante (même profil = même connexion)
 function fsOpenWindow(url) {
@@ -793,6 +820,7 @@ function dcGo(wc, url) {
   } else wc.loadURL(url).catch(() => {});
 }
 async function openDiscord({ rect, url, preload = false } = {}) {
+  try { await authReady; } catch (e) {}
   if (rect && !preload) embedRect = rect;
   let rec = views.get('dc');
   if (rec && rec.part !== 'persist:discord-' + fsUid()) { try { win.contentView.removeChildView(rec.view); rec.view.webContents.close(); } catch (e) {} views.delete('dc'); rec = null; }
@@ -824,6 +852,7 @@ async function openDiscord({ rect, url, preload = false } = {}) {
     const html = '<!doctype html><meta charset="utf-8"><body style="margin:0;height:100vh;display:grid;place-items:center;font:15px -apple-system,system-ui,sans-serif;background:#313338;color:#e6e6e6"><div style="max-width:420px;text-align:center;line-height:1.5">Discord ne répond pas pour le moment.<br>Vérifie ta connexion internet puis recharge la page.</div>';
     wc.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html)).catch(() => {});
   });
+  { let lastP = 0; wc.on('did-stop-loading', () => { setTimeout(() => dcProbe(wc, 'chargé'), 4000); }); wc.on('did-navigate', (_e, u) => { if (/discord\.com\/(login|register)/.test(u)) { dcLog('page de connexion affichée : ' + new Date().toISOString()); dcProbe(wc, 'déconnecté ?'); } }); const iv = setInterval(() => { if (wc.isDestroyed()) { clearInterval(iv); return; } if (Date.now() - lastP > 14 * 60000) { lastP = Date.now(); dcProbe(wc, 'contrôle'); } }, 60000); }
   views.set('dc', { view, acc: { id: 'dc' }, info, part: dcPart });
   if (!preload) activeId = 'dc';
   layout();
@@ -831,6 +860,7 @@ async function openDiscord({ rect, url, preload = false } = {}) {
   return { reused: false };
 }
 handle('dc:show', async ({ rect, url }) => openDiscord({ rect, url }));
+handle('dc:log', async () => { try { return fs.readFileSync(dcLogFile(), 'utf8').split('\n').filter(Boolean).slice(-60); } catch (e) { return []; } });
 handle('dc:reload', async () => { const rec = views.get('dc'); if (rec) rec.view.webContents.reload(); return true; });
 handle('dc:logout', async () => {
   const ses = dcSes();
