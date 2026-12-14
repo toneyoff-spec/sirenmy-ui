@@ -1,0 +1,507 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Campagnes · Sirenmy</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#18191D;--card:#212227;--sunk:#1C1D21;--hover:#26272C;--line:#2F3037;--ink:#F4F4F5;--muted:#9C9DA6;--faint:#6E6F78;--acc:#6B9DFF;--pos:#3CC391;--neg:#FF6B6B;--warn:#E8B04A;--r:12px}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{background:var(--bg);color:var(--ink);font:13px/1.4 Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+body{padding:14px 16px 40px;max-width:1500px;margin:0 auto}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+input,textarea{font:inherit;color:var(--ink);background:var(--sunk);border:1px solid var(--line);border-radius:8px;padding:6px 9px;outline:none;width:100%}
+input:focus,textarea:focus{border-color:#3A3B44;box-shadow:none}
+input::placeholder{color:var(--faint)}
+.num{font-variant-numeric:tabular-nums}
+.mut{color:var(--muted)}.faint{color:var(--faint)}
+/* barre du haut */
+.top{display:flex;align-items:center;gap:18px;margin-bottom:12px}
+.top h1{font-size:15px;font-weight:600}
+.tabs{display:flex;gap:16px}
+.tab{color:var(--muted);font-weight:500;padding:4px 0;border-bottom:2px solid transparent}
+.tab:hover{color:var(--ink)}
+.tab.on{color:var(--ink);border-bottom-color:var(--ink)}
+.tab .c{font-size:11px;color:var(--faint);margin-left:4px}
+.grow{flex:1}
+.ib{width:28px;height:28px;border-radius:8px;display:inline-grid;place-items:center;color:var(--muted);position:relative}
+.ib:hover{background:var(--hover);color:var(--ink)}
+.ib svg{width:16px;height:16px}
+.ib.spin svg{animation:sp 0.9s linear infinite}@keyframes sp{to{transform:rotate(360deg)}}
+[data-tip]:hover::after{content:attr(data-tip);position:absolute;top:calc(100% + 6px);right:0;white-space:nowrap;background:#0F1013;border:1px solid var(--line);color:var(--ink);font-size:11.5px;padding:4px 8px;border-radius:6px;z-index:50;pointer-events:none}
+.sync{font-size:11.5px;color:var(--faint)}
+/* filtres */
+.flt{display:flex;align-items:center;gap:14px;margin-bottom:12px;flex-wrap:wrap}
+.seg{display:flex;gap:12px}
+.seg button{color:var(--muted);font-weight:500;display:inline-flex;align-items:center;gap:6px;padding:2px 0}
+.seg button:hover{color:var(--ink)}
+.seg button.on{color:var(--ink);text-decoration:underline;text-underline-offset:5px;text-decoration-thickness:1.5px}
+.sep{width:1px;height:14px;background:var(--line)}
+.logo{width:16px;height:16px;border-radius:4px;display:inline-grid;place-items:center;flex:none}
+.logo svg{width:12px;height:12px}
+/* KPI */
+.kpis{display:grid;grid-template-columns:repeat(7,1fr);gap:8px;margin-bottom:12px}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:9px 12px}
+.kpi .k{font-size:11.5px;color:var(--muted)}
+.kpi .v{font-size:18px;font-weight:600;margin-top:2px;letter-spacing:-.2px}
+.kpi .s{font-size:11px;color:var(--faint);margin-top:1px}
+/* tableau */
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
+table{width:100%;border-collapse:collapse}
+th{font-weight:500;font-size:11.5px;color:var(--muted);text-align:right;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+td{padding:7px 10px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+tbody tr.row{cursor:pointer}
+tbody tr.row:hover td{background:var(--hover)}
+tr.row.open td{background:var(--hover)}
+.cname{display:flex;align-items:center;gap:8px;min-width:0}
+.cname b{font-weight:500;overflow:hidden;text-overflow:ellipsis;max-width:260px}
+.tag{font-size:10.5px;color:var(--faint);border:1px solid var(--line);border-radius:5px;padding:0 5px;line-height:16px}
+.dlt{font-size:11px;margin-left:4px}
+.up{color:var(--neg)}.dn{color:var(--pos)}
+td.act{width:30px;padding:0 6px}
+tr.tot td{font-weight:600;background:var(--sunk);border-bottom:0}
+/* détail */
+tr.det>td{padding:0;background:var(--sunk);text-align:left;white-space:normal}
+.det-in{padding:12px 14px 14px;display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:14px}
+.chartbox{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.chartbox .seg{margin-bottom:6px}
+svg.ch{width:100%;height:210px;display:block}
+.hist{background:var(--card);border:1px solid var(--line);border-radius:10px;max-height:262px;overflow:auto}
+.hist th{position:sticky;top:0;background:var(--card);z-index:1}
+.hist td,.hist th{padding:5px 9px;font-size:12px}
+.src{display:inline-block;width:6px;height:6px;border-radius:50%;margin-left:5px;vertical-align:middle}
+.empty{padding:28px;text-align:center;color:var(--muted)}
+/* rapports */
+.rep{display:grid;grid-template-columns:200px minmax(0,1fr);gap:12px}
+.days{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:6px;max-height:70vh;overflow:auto}
+.days button{display:flex;justify-content:space-between;width:100%;text-align:left;padding:6px 8px;border-radius:7px;color:var(--muted)}
+.days button:hover{color:var(--ink);background:var(--hover)}
+.days button.on{color:var(--ink);font-weight:500}
+.repbody{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:12px 14px}
+.repbody pre{font:13px/1.55 Inter,system-ui,sans-serif;white-space:pre-wrap;margin-top:8px}
+.rephd{display:flex;align-items:center;gap:12px}
+/* alertes */
+.al{display:flex;gap:10px;padding:9px 12px;border-bottom:1px solid var(--line);align-items:flex-start}
+.al:last-child{border-bottom:0}
+.al .d{color:var(--faint);font-size:11.5px;width:78px;flex:none;padding-top:1px}
+.al .t{font-weight:500;font-size:12px;margin-bottom:1px}
+/* connexions */
+.cx{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:8px}
+.cxc{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:10px 12px;display:flex;gap:10px;align-items:flex-start;position:relative}
+.cxc .logo{width:28px;height:28px;border-radius:7px}.cxc .logo svg{width:18px;height:18px}
+.cxc .n{font-weight:500}
+.cxc .l{font-size:11.5px;color:var(--muted)}
+.dot{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:5px}
+.add{border:1px dashed var(--line);background:none;color:var(--muted);align-items:center;justify-content:center;min-height:64px;cursor:pointer}
+.add:hover{color:var(--ink);border-color:#3A3B44}
+.h2{font-size:12px;color:var(--muted);font-weight:500;margin:16px 0 8px}
+/* fenêtres */
+.dim{position:fixed;inset:0;background:rgba(0,0,0,.5);display:grid;place-items:center;z-index:80}
+.modal{width:460px;max-width:calc(100vw - 24px);background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px;max-height:90vh;overflow:auto}
+.modal h3{font-size:14px;font-weight:600;margin-bottom:10px;display:flex;align-items:center;gap:8px}
+.prop{display:grid;grid-template-columns:118px minmax(0,1fr);gap:8px;align-items:center;margin-bottom:7px}
+.prop>span{color:var(--muted);font-size:12.5px}
+.help{grid-column:2;font-size:11px;color:var(--faint);margin-top:-4px;margin-bottom:4px}
+.mbtn{display:flex;justify-content:flex-end;gap:8px;margin-top:12px}
+.b{padding:6px 12px;border-radius:8px;font-weight:500;background:var(--hover)}
+.b.p{background:var(--ink);color:#111}
+.b.red{background:var(--neg);color:#111}
+.b:disabled{opacity:.5;cursor:default}
+.pick{display:flex;gap:6px;flex-wrap:wrap}
+.pick button{display:inline-flex;align-items:center;gap:6px;padding:5px 9px;border-radius:8px;border:1px solid var(--line);color:var(--muted)}
+.pick button.on{color:var(--ink);border-color:#4A4B55;background:var(--hover)}
+.menu{position:fixed;background:#1E1F24;border:1px solid var(--line);border-radius:10px;padding:4px;z-index:90;min-width:220px;box-shadow:0 10px 30px rgba(0,0,0,.4)}
+.menu button{display:flex;align-items:center;gap:8px;width:100%;text-align:left;padding:6px 9px;border-radius:7px}
+.menu button:hover{background:var(--hover)}
+.menu button svg{width:14px;height:14px;color:var(--muted)}
+.menu .hd{font-size:11px;color:var(--faint);padding:5px 9px 3px}
+.menu .lst{max-height:260px;overflow:auto}
+.menu .sel{color:var(--acc)}
+.toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:#0F1013;border:1px solid var(--line);padding:8px 12px;border-radius:10px;z-index:99;display:flex;gap:10px;align-items:center;font-size:12.5px}
+.ok-anim{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:50%;background:var(--pos);color:#111;animation:pop .35s ease}
+@keyframes pop{from{transform:scale(.3);opacity:0}to{transform:scale(1);opacity:1}}
+.sw{width:30px;height:17px;border-radius:9px;background:var(--line);position:relative;display:inline-block;vertical-align:middle;cursor:pointer;flex:none}
+.sw::after{content:"";position:absolute;top:2px;left:2px;width:13px;height:13px;border-radius:50%;background:var(--muted);transition:.15s}
+.sw.on{background:var(--acc)}.sw.on::after{left:15px;background:#fff}
+.tip{position:fixed;pointer-events:none;background:#0F1013;border:1px solid var(--line);border-radius:8px;padding:6px 9px;font-size:11.5px;z-index:95;white-space:nowrap}
+.note{font-size:11.5px;color:var(--faint);margin-top:8px}
+@media (max-width:900px){.kpis{grid-template-columns:repeat(3,1fr)}.det-in{grid-template-columns:1fr}.rep{grid-template-columns:1fr}.hide-m{display:none}}
+</style>
+</head>
+<body>
+<div id="app"><div class="empty">Chargement…</div></div>
+<script>
+(() => {
+const API = "https://flfmwxszfrtmxxxmlkjh.supabase.co/functions/v1/ads-hub/";
+const $ = (s, r = document) => r.querySelector(s);
+const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const nf = (d) => new Intl.NumberFormat("fr-FR", { minimumFractionDigits: d, maximumFractionDigits: d });
+const SYM = { USD: "$", EUR: "€", GBP: "£" };
+const money = (v, cur = "USD") => (v == null || !isFinite(v) ? "—" : nf(2).format(v) + " " + (SYM[cur] || cur));
+const int = (v) => (v == null ? "—" : nf(0).format(v));
+const dshort = (d) => new Date(d + "T12:00:00Z").toLocaleDateString("fr-FR", { day: "numeric", month: "short", timeZone: "UTC" });
+const dlong = (d) => new Date(d + "T12:00:00Z").toLocaleDateString("fr-FR", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
+const addDays = (d, n) => new Date(Date.parse(d + "T00:00:00Z") + n * 864e5).toISOString().slice(0, 10);
+const ago = (t) => { if (!t) return "jamais"; const m = Math.round((Date.now() - Date.parse(t)) / 6e4); return m < 1 ? "à l'instant" : m < 60 ? "il y a " + m + " min" : m < 1440 ? "il y a " + Math.round(m / 60) + " h" : dshort(String(t).slice(0, 10)); };
+const I = {
+  sync: '<path d="M20 11a8 8 0 0 0-14.3-4.9L4 8M4 4v4h4M4 13a8 8 0 0 0 14.3 4.9L20 16m0 4v-4h-4"/>',
+  dots: '<circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/>',
+  gear: '<path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+  copy: '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/>',
+  send: '<path d="M22 2 11 13M22 2l-7 20-4-9-9-4 20-7z"/>',
+  play: '<path d="M6 4l14 8-14 8V4z"/>',
+  link: '<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>',
+  user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6 8-6s8 2 8 6"/>',
+  merge: '<path d="M6 3v6a6 6 0 0 0 6 6h6M18 15l-3-3m3 3-3 3M6 21v-6"/>',
+  eye: '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+  eyeoff: '<path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3 3.9M6.6 6.6C3.9 8.4 2 12 2 12s3.6 7 10 7a9.7 9.7 0 0 0 4-.8"/>',
+  edit: '<path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4 12.5-12.5z"/>',
+  trash: '<path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  x: '<path d="M6 6l12 12M18 6 6 18"/>',
+  check: '<path d="M5 12l5 5 9-10"/>',
+};
+const ico = (k, w = 1.8) => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="' + w + '" stroke-linecap="round" stroke-linejoin="round">' + I[k] + "</svg>";
+
+// ---- accès : la session Sirenmy du navigateur (même adresse que l'application) ----
+function token() { try { const o = JSON.parse(localStorage.getItem("sirenmy-web-at") || "null"); return o && o.a ? o.a : null; } catch { return null; } }
+async function api(path, body) {
+  for (let i = 0; i < 2; i++) {
+    const t = token();
+    if (!t) throw new Error("login");
+    const r = await fetch(API + path, { method: body ? "POST" : "GET", headers: { authorization: "Bearer " + t, "content-type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
+    if (r.status === 401 && i === 0) { await new Promise((ok) => setTimeout(ok, 1500)); continue; } // jeton en cours de renouvellement par Sirenmy
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || "Erreur " + r.status);
+    return j;
+  }
+  throw new Error("Session expirée : rouvre Sirenmy");
+}
+
+// ---- état ----
+const S = { tab: localStorage.getItem("adh.tab") || "camp", period: localStorage.getItem("adh.period") || "all", plat: "all", open: null, metric: "spend", meta: null, view: null, reports: null, repDay: null, repScope: "global", conns: null, settings: null, links: null, busy: false };
+const PI = (p) => (S.meta && S.meta.platforms[p]) || { label: p, color: "#9C9DA6", icon: "" };
+const logo = (p, cls = "logo") => { const x = PI(p); return '<span class="' + cls + '" style="background:' + x.color + '22;color:' + x.color + '"><svg viewBox="0 0 24 24" fill="currentColor">' + '<path d="' + x.icon + '"/></svg></span>'; };
+const SRC = { meta: ["Meta (API)", "#4C8BF5"], tiktok: ["TikTok (API)", "#25F4EE"], suivi: ["Tableau de suivi", "#9C9DA6"], mym: ["Lien MYM", "#3CC391"] };
+const srcDot = (s) => { const x = SRC[s] || [s, "#9C9DA6"]; return '<span class="src" title="' + esc(x[0]) + '" style="background:' + x[1] + '"></span>'; };
+
+function sum(days, from, to) {
+  const ds = days.filter((d) => (!from || d.day >= from) && (!to || d.day <= to));
+  const s = (k) => { let v = null; for (const d of ds) if (d[k] != null) v = (v ?? 0) + Number(d[k]); return v; };
+  const spend = s("spend"), clicks = s("clicks"), subs = s("subs"), conv = s("conversions"), imp = s("impressions");
+  const dv = (a, b) => (a != null && b ? a / b : null);
+  return { spend, clicks, subs, conv, imp, cps: dv(spend, subs), cpc: dv(spend, clicks), cpa: dv(spend, conv), n: ds.length };
+}
+const range = () => { const t = S.meta.today; const y = addDays(t, -1); return S.period === "7" ? [addDays(t, -7), y] : S.period === "30" ? [addDays(t, -30), y] : [null, null]; };
+const visible = () => (S.view ? S.view.campaigns : []).filter((c) => !c.hidden && (S.plat === "all" || c.platform === S.plat));
+const lastDay = (c) => (c.days.length ? c.days[c.days.length - 1] : null);
+
+// ---- rendu ----
+function render() {
+  const app = $("#app");
+  if (!S.meta) return;
+  const al = S.view ? S.view.alerts.filter((a) => a.day >= addDays(S.meta.today, -7)).length : 0;
+  const tabs = [["camp", "Campagnes"], ["rep", "Rapports"], ["alert", "Alertes", al || ""], ...(S.meta.admin ? [["cx", "Connexions"]] : [])];
+  app.innerHTML =
+    '<div class="top"><h1>Campagnes</h1><div class="tabs">' + tabs.map(([k, l, c]) => '<button class="tab' + (S.tab === k ? " on" : "") + '" data-tab="' + k + '">' + l + (c ? '<span class="c">' + c + "</span>" : "") + "</button>").join("") + '</div><span class="grow"></span>' +
+    '<span class="sync">' + (S.view ? "Synchronisé " + ago(S.view.last_sync) : "") + "</span>" +
+    '<button class="ib' + (S.busy ? " spin" : "") + '" data-act="sync" data-tip="Synchroniser maintenant">' + ico("sync") + "</button>" +
+    (S.meta.admin ? '<button class="ib" data-act="settings" data-tip="Réglages des rapports et alertes">' + ico("gear") + "</button>" : "") + "</div>" +
+    '<div id="pane"></div>';
+  const pane = $("#pane");
+  if (S.tab === "camp") pane.innerHTML = viewCampaigns();
+  else if (S.tab === "rep") pane.innerHTML = viewReports();
+  else if (S.tab === "alert") pane.innerHTML = viewAlerts();
+  else if (S.tab === "cx") pane.innerHTML = viewConnections();
+  if (S.tab === "camp" && S.open) drawChart();
+}
+
+function filters() {
+  const plats = [...new Set((S.view ? S.view.campaigns : []).filter((c) => !c.hidden).map((c) => c.platform))];
+  const P = [["all", "Tout"], ["30", "30 jours"], ["7", "7 jours"]];
+  return '<div class="flt"><div class="seg">' + P.map(([k, l]) => '<button class="' + (S.period === k ? "on" : "") + '" data-period="' + k + '">' + l + "</button>").join("") + '</div><span class="sep"></span><div class="seg"><button class="' + (S.plat === "all" ? "on" : "") + '" data-plat="all">Toutes les plateformes</button>' +
+    plats.map((p) => '<button class="' + (S.plat === p ? "on" : "") + '" data-plat="' + p + '">' + logo(p) + esc(PI(p).label) + "</button>").join("") + "</div></div>";
+}
+
+function viewCampaigns() {
+  if (!S.view) return '<div class="empty">Chargement…</div>';
+  const [from, to] = range();
+  const cs = visible();
+  const all = cs.flatMap((c) => c.days);
+  const T = sum(all, from, to);
+  const y = addDays(S.meta.today, -1);
+  const Y = sum(all, y, y);
+  const kp = (k, v, s) => '<div class="kpi"><div class="k">' + k + '</div><div class="v num">' + v + '</div><div class="s">' + (s || "&nbsp;") + "</div></div>";
+  let h = filters() + '<div class="kpis">' +
+    kp(from ? "Dépenses (période)" : "Dépenses depuis le début", money(T.spend), cs.length + " campagne" + (cs.length > 1 ? "s" : "")) +
+    kp("Dépenses d'hier", money(Y.spend), dlong(y)) +
+    kp("Clics", int(T.clicks), T.imp ? int(T.imp) + " impressions" : "") +
+    kp("Abonnés", int(T.subs), Y.subs != null ? "+" + int(Y.subs) + " hier" : "") +
+    kp("Coût / abonné", money(T.cps), Y.cps != null ? money(Y.cps) + " hier" : "") +
+    kp("CPC", money(T.cpc), "coût par clic") +
+    kp("CPA", money(T.cpa), T.conv != null ? int(T.conv) + " conversions" : "conversions plateforme") + "</div>";
+  if (!cs.length) return h + '<div class="card"><div class="empty">Aucune campagne pour l\'instant.' + (S.meta.admin ? " Connecte un compte publicitaire dans l'onglet Connexions." : "") + "</div></div>";
+  h += '<div class="card"><table><thead><tr><th>Campagne</th><th>Dépenses</th><th>Hier</th><th>Clics</th><th>Abonnés</th><th>Coût/sub</th><th class="hide-m">CPC</th><th class="hide-m">CPA</th><th class="hide-m">Tendance coût/sub</th><th></th></tr></thead><tbody>';
+  const rows = cs.map((c) => ({ c, t: sum(c.days, from, to), y: sum(c.days, y, y) })).sort((a, b) => (b.t.spend || 0) - (a.t.spend || 0));
+  for (const { c, t, y: yy } of rows) {
+    const base = sum(c.days, addDays(y, -7), addDays(y, -1));
+    const dl = yy.cps != null && base.cps ? Math.round((yy.cps / base.cps - 1) * 100) : null;
+    h += '<tr class="row' + (S.open === c.id ? " open" : "") + '" data-open="' + esc(c.id) + '"><td><div class="cname">' + logo(c.platform) + "<b>" + esc(c.name) + "</b>" + (c.model ? '<span class="faint">' + esc(c.model) + "</span>" : "") + (c.source === "suivi" ? '<span class="tag" title="Chiffres repris du tableau Ads › Suivi">Suivi</span>' : '<span class="tag" title="Chiffres lus par l\'API officielle">API</span>') + (c.link_code ? '<span class="tag" title="Abonnés lus sur le lien MYM ' + esc(c.link_code) + '">MYM</span>' : "") + "</div></td>" +
+      '<td class="num">' + money(t.spend, c.currency) + '</td><td class="num">' + money(yy.spend, c.currency) + '</td><td class="num">' + int(t.clicks) + '</td><td class="num">' + int(t.subs) + '</td><td class="num">' + money(t.cps, c.currency) + (dl != null && Math.abs(dl) >= 10 ? '<span class="dlt ' + (dl > 0 ? "up" : "dn") + '" title="Hier vs moyenne des 7 jours précédents">' + (dl > 0 ? "+" : "") + dl + " %</span>" : "") + "</td>" +
+      '<td class="num hide-m">' + money(t.cpc, c.currency) + '</td><td class="num hide-m">' + money(t.cpa, c.currency) + '</td><td class="hide-m">' + spark(c.days) + "</td>" +
+      '<td class="act">' + (S.meta.admin ? '<button class="ib" data-menu="' + esc(c.id) + '" data-tip="Options">' + ico("dots") + "</button>" : "") + "</td></tr>";
+    if (S.open === c.id) h += '<tr class="det"><td colspan="10">' + detail(c) + "</td></tr>";
+  }
+  h += '<tr class="tot"><td>Total</td><td class="num">' + money(T.spend) + '</td><td class="num">' + money(Y.spend) + '</td><td class="num">' + int(T.clicks) + '</td><td class="num">' + int(T.subs) + '</td><td class="num">' + money(T.cps) + '</td><td class="num hide-m">' + money(T.cpc) + '</td><td class="num hide-m">' + money(T.cpa) + '</td><td class="hide-m"></td><td></td></tr>';
+  return h + "</tbody></table></div>" + '<div class="note">Clique sur une campagne pour voir son évolution et tout son historique. ' + srcDot("meta") + " Meta " + srcDot("tiktok") + " TikTok " + srcDot("mym") + " lien MYM " + srcDot("suivi") + " tableau de suivi — chaque chiffre affiché vient d'une de ces sources, aucun n'est estimé.</div>";
+}
+
+function spark(days) {
+  const ds = days.slice(-14).filter((d) => d.spend != null && d.subs);
+  if (ds.length < 2) return '<span class="faint">—</span>';
+  const v = ds.map((d) => d.spend / d.subs), mx = Math.max(...v), mn = Math.min(...v), W = 90, H = 20;
+  const pts = v.map((x, i) => (i * W / (v.length - 1)).toFixed(1) + "," + (H - 2 - (mx === mn ? 8 : (x - mn) / (mx - mn) * (H - 4))).toFixed(1)).join(" ");
+  return '<svg width="' + W + '" height="' + H + '" style="vertical-align:middle"><polyline points="' + pts + '" fill="none" stroke="' + (v[v.length - 1] > v[0] ? "#FF6B6B" : "#3CC391") + '" stroke-width="1.5"/></svg>';
+}
+
+const METRICS = [["spend", "Dépenses"], ["subs", "Abonnés"], ["cps", "Coût/sub"], ["clicks", "Clics"], ["cpc", "CPC"], ["cpa", "CPA"]];
+function mval(d, m) { if (m === "cps") return d.spend != null && d.subs ? d.spend / d.subs : null; if (m === "cpc") return d.spend != null && d.clicks ? d.spend / d.clicks : null; if (m === "cpa") return d.spend != null && d.conversions ? d.spend / d.conversions : null; return d[m] == null ? null : Number(d[m]); }
+function detail(c) {
+  const cur = c.currency;
+  let h = '<div class="det-in"><div class="chartbox"><div class="seg">' + METRICS.map(([k, l]) => '<button class="' + (S.metric === k ? "on" : "") + '" data-metric="' + k + '">' + l + "</button>").join("") + '</div><svg class="ch" id="chart"></svg><div class="note" style="margin-top:4px">Lancée le ' + (c.started_on ? dlong(c.started_on) : "—") + (c.link_code ? " · abonnés lus sur le lien MYM " + esc(c.link_code) : "") + (c.merged.length ? " · " + c.merged.length + " source fusionnée" : "") + "</div></div>";
+  h += '<div class="hist"><table><thead><tr><th>Jour</th><th>Dépense</th><th>Clics</th><th>Abonnés</th><th>Coût/sub</th><th>CPC</th><th>CPA</th></tr></thead><tbody>';
+  for (const d of c.days.slice().reverse()) {
+    h += "<tr><td>" + dlong(d.day) + '</td><td class="num">' + money(d.spend, cur) + (d.src.spend ? srcDot(d.src.spend) : "") + '</td><td class="num">' + int(d.clicks) + (d.src.clicks ? srcDot(d.src.clicks) : "") + '</td><td class="num">' + int(d.subs) + (d.src.subs ? srcDot(d.src.subs) : "") + '</td><td class="num">' + money(mval(d, "cps"), cur) + '</td><td class="num">' + money(mval(d, "cpc"), cur) + '</td><td class="num">' + money(mval(d, "cpa"), cur) + "</td></tr>";
+  }
+  if (!c.days.length) h += '<tr><td colspan="7" class="empty">Aucune journée enregistrée.</td></tr>';
+  return h + "</tbody></table></div></div>";
+}
+
+function drawChart() {
+  const c = (S.view.campaigns || []).find((x) => x.id === S.open); const el = $("#chart"); if (!c || !el) return;
+  const m = S.metric, isMoney = ["spend", "cps", "cpc", "cpa"].includes(m);
+  // axe continu du lancement à hier : un jour sans chiffre reste vide (jamais inventé)
+  const first = c.days.length ? c.days[0].day : null; if (!first) { el.innerHTML = ""; return; }
+  const lastD = c.days[c.days.length - 1].day;
+  const days = []; for (let d = first; d <= lastD && days.length < 400; d = addDays(d, 1)) days.push(d);
+  const byDay = new Map(c.days.map((d) => [d.day, d]));
+  const vals = days.map((d) => (byDay.has(d) ? mval(byDay.get(d), m) : null));
+  const W = el.clientWidth || 600, H = 210, L = 44, R = 8, T = 10, B = 22;
+  const mx = Math.max(0, ...vals.filter((v) => v != null)) || 1;
+  const step = (W - L - R) / Math.max(1, days.length);
+  const y = (v) => T + (H - T - B) * (1 - v / mx);
+  let s = "";
+  for (let i = 0; i <= 4; i++) { const v = mx * i / 4, yy = y(v); s += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + yy + '" y2="' + yy + '" stroke="#2F3037"/><text x="' + (L - 6) + '" y="' + (yy + 3) + '" fill="#6E6F78" font-size="10" text-anchor="end">' + (isMoney ? nf(mx < 10 ? 1 : 0).format(v) : nf(0).format(v)) + "</text>"; }
+  const bars = ["spend", "subs", "clicks"].includes(m);
+  const col = { spend: "#6B9DFF", subs: "#3CC391", clicks: "#B79CFF", cps: "#E8B04A", cpc: "#FF8FA3", cpa: "#5FD3E6" }[m];
+  if (bars) vals.forEach((v, i) => { if (v == null) return; const bw = Math.max(2, step * 0.66); s += '<rect x="' + (L + i * step + (step - bw) / 2) + '" y="' + y(v) + '" width="' + bw + '" height="' + Math.max(1, H - B - y(v)) + '" rx="2" fill="' + col + '"/>'; });
+  else { let p = ""; vals.forEach((v, i) => { if (v == null) { p += " "; return; } const X = L + i * step + step / 2; p += (p.endsWith(" ") || !p ? "M" : "L") + X.toFixed(1) + "," + y(v).toFixed(1); }); s += '<path d="' + p.replace(/ /g, "") + '" fill="none" stroke="' + col + '" stroke-width="2"/>'; vals.forEach((v, i) => { if (v != null) s += '<circle cx="' + (L + i * step + step / 2) + '" cy="' + y(v) + '" r="2.5" fill="' + col + '"/>'; }); }
+  const every = Math.ceil(days.length / Math.max(1, Math.floor((W - L) / 60)));
+  days.forEach((d, i) => { if (i % every === 0) s += '<text x="' + (L + i * step + step / 2) + '" y="' + (H - 6) + '" fill="#6E6F78" font-size="10" text-anchor="middle">' + dshort(d) + "</text>"; });
+  s += '<rect x="' + L + '" y="0" width="' + (W - L - R) + '" height="' + (H - B) + '" fill="transparent" id="hov"/>';
+  el.setAttribute("viewBox", "0 0 " + W + " " + H); el.innerHTML = s;
+  const tip = document.createElement("div"); tip.className = "tip"; tip.style.display = "none"; document.body.appendChild(tip);
+  el.onmousemove = (e) => { const r = el.getBoundingClientRect(); const i = Math.floor((e.clientX - r.left - L * r.width / W) / (step * r.width / W)); if (i < 0 || i >= days.length) { tip.style.display = "none"; return; } const v = vals[i]; tip.innerHTML = dlong(days[i]) + " · <b>" + (v == null ? "pas de chiffre" : isMoney ? money(v, c.currency) : int(v)) + "</b>"; tip.style.display = "block"; tip.style.left = e.clientX + 12 + "px"; tip.style.top = e.clientY - 30 + "px"; };
+  el.onmouseleave = () => { tip.style.display = "none"; };
+}
+
+function viewReports() {
+  if (!S.reports) { load("reports"); return '<div class="empty">Chargement…</div>'; }
+  const days = [...new Set(S.reports.map((r) => r.day))];
+  if (!S.repDay || !days.includes(S.repDay)) S.repDay = days[0] || null;
+  const list = S.reports.filter((r) => r.day === S.repDay);
+  const r = list.find((x) => x.scope === S.repScope) || list[0];
+  const head = '<div class="rephd">' + (S.meta.admin ? '<button class="ib" data-act="genrep" data-tip="Générer le récap d\'hier (aperçu, sans envoi)">' + ico("play") + "</button>" : "") + "</div>";
+  if (!days.length) return '<div class="card"><div class="empty">Aucun récapitulatif pour l\'instant.' + (S.meta.admin ? ' <button class="b" data-act="genrep" style="margin-left:8px">' + "Générer celui d'hier</button>" : "") + "</div></div>";
+  return '<div class="rep"><div class="days">' + days.map((d) => { const g = S.reports.find((x) => x.day === d && x.scope === "global"); return '<button class="' + (d === S.repDay ? "on" : "") + '" data-rday="' + d + '"><span>' + dlong(d) + '</span><span class="faint">' + (g && g.sent ? "envoyé" : "") + "</span></button>"; }).join("") + "</div>" +
+    '<div class="repbody"><div class="rephd"><div class="seg">' + list.map((x) => '<button class="' + (r && x.scope === r.scope ? "on" : "") + '" data-rscope="' + x.scope + '">' + (x.scope === "global" ? "Global" : logo(x.scope) + esc(PI(x.scope).label)) + "</button>").join("") + '</div><span class="grow"></span><button class="ib" data-act="copyrep" data-tip="Copier le texte">' + ico("copy") + "</button>" + (S.meta.admin ? '<button class="ib" data-act="sendrep" data-tip="Envoyer ce récap maintenant (notifications' + (S.settings && S.settings.report.telegram ? " + Telegram" : "") + ')">' + ico("send") + "</button>" : "") + head + "</div><pre>" + esc(r ? r.body : "") + "</pre>" +
+    (r && r.sent ? '<div class="note">Envoyé ' + ago(r.sent.at) + "</div>" : "") + "</div></div>";
+}
+
+function viewAlerts() {
+  if (!S.view) return '<div class="empty">Chargement…</div>';
+  const A = S.view.alerts;
+  const name = (id) => { const c = S.view.campaigns.find((x) => x.id === id || x.merged.includes(id)); return c ? c.name : id; };
+  const R = { cps_up: "Coût par abonné en hausse", no_subs: "Aucun abonné", cpc_up: "Coût par clic en hausse", stopped: "Campagne à l'arrêt" };
+  const st = S.settings ? S.settings.rules : null;
+  return (st ? '<div class="note" style="margin:0 0 10px">Contrôle chaque matin de la veille, toutes plateformes : alerte si le coût par abonné ou le CPC dépasse de ' + st.costSubPct + " % / " + st.cpcPct + " % la médiane des " + st.baselineDays + " jours précédents (dès " + money(st.minSpend) + " dépensés), si une campagne dépense sans aucun abonné, ou si une campagne API s'arrête de dépenser.</div>" : "") +
+    '<div class="card">' + (A.length ? A.map((a) => '<div class="al"><div class="d">' + dlong(a.day) + '</div><div><div class="t">' + esc(R[a.rule] || a.rule) + " · " + esc(name(a.campaign_id)) + '</div><div class="mut">' + esc(a.msg) + "</div></div></div>").join("") : '<div class="empty">Aucune anomalie détectée pour l\'instant.</div>') + "</div>";
+}
+
+function viewConnections() {
+  if (!S.conns) { load("conns"); return '<div class="empty">Chargement…</div>'; }
+  const camps = S.view ? S.view.campaigns : [];
+  let h = '<div class="h2" style="margin-top:0">Comptes publicitaires (API officielles)</div><div class="cx">';
+  for (const c of S.conns) {
+    const n = camps.filter((x) => x.connection === c.id).length;
+    h += '<div class="cxc">' + logo(c.platform) + '<div style="min-width:0;flex:1"><div class="n">' + esc(c.label || (c.config && c.config.account_name) || c.account_ref) + '</div><div class="l">' + esc(PI(c.platform).label) + " · " + esc(c.account_ref) + (c.model ? " · " + esc(c.model) : "") + '</div><div class="l" style="margin-top:3px"><span class="dot" style="background:' + (c.status === "ok" ? "var(--pos)" : c.status === "error" ? "var(--neg)" : "var(--faint)") + '"></span>' + (c.status === "error" ? esc(c.last_error || "Erreur") : c.status === "ok" ? n + " campagne" + (n > 1 ? "s" : "") + " · synchronisé " + ago(c.last_sync) : "En attente") + (c.active ? "" : " · en pause") + "</div></div>" +
+      '<button class="ib" data-cxmenu="' + c.id + '" data-tip="Options">' + ico("dots") + "</button></div>";
+  }
+  h += '<button class="cxc add" data-act="addcx">' + ico("plus") + "&nbsp; Connecter un compte</button></div>";
+  h += '<div class="h2">Sources internes</div><div class="cx"><div class="cxc"><span class="logo" style="background:#9C9DA622;color:#9C9DA6"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 5h16M4 12h16M4 19h16"/></svg></span><div><div class="n">Tableau Ads › Suivi</div><div class="l">Saisie du VA (dépense du jour, clics et abonnés du lien) · ' + camps.filter((x) => x.source === "suivi" || x.merged.some((m) => m.startsWith("suivi:"))).length + ' campagnes · toujours actif</div></div></div><div class="cxc"><span class="logo" style="background:#3CC39122;color:#3CC391"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">' + I.link + '</svg></span><div><div class="n">Liens de tracking MYM</div><div class="l">Abonnés par jour lus sur MYM · à associer à une campagne via « ⋯ »</div></div></div></div>';
+  h += '<div class="note">Chaque compte garde son propre jeton (les Business Managers restent séparés). Les jetons ne sont jamais renvoyés au navigateur. Pour ajouter une autre plateforme, un nouveau connecteur suffit : tout le reste (vue, rapports, alertes) s\'adapte seul.</div>';
+  return h;
+}
+
+// ---- fenêtres ----
+function modal(html, onReady) {
+  close(); const d = document.createElement("div"); d.className = "dim"; d.innerHTML = '<div class="modal">' + html + "</div>"; d.onmousedown = (e) => { if (e.target === d) close(); }; document.body.appendChild(d); if (onReady) onReady(d); return d;
+}
+function close() { document.querySelectorAll(".dim,.menu").forEach((x) => x.remove()); }
+function toast(msg, ok) { document.querySelectorAll(".toast").forEach((x) => x.remove()); const t = document.createElement("div"); t.className = "toast"; t.innerHTML = (ok ? '<span class="ok-anim">' + '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3">' + I.check + "</svg></span>" : "") + "<span>" + esc(msg) + "</span>"; document.body.appendChild(t); setTimeout(() => t.remove(), 3200); }
+function confirmBox(title, msg, ok) { modal("<h3>" + esc(title) + '</h3><div class="mut">' + esc(msg) + '</div><div class="mbtn"><button class="b" data-x>Annuler</button><button class="b red" data-ok>Supprimer</button></div>', (d) => { $("[data-x]", d).onclick = close; $("[data-ok]", d).onclick = () => { close(); ok(); }; }); }
+function menu(x, y, items) {
+  close(); const m = document.createElement("div"); m.className = "menu"; m.innerHTML = items.map((it, i) => (it.hd ? '<div class="hd">' + esc(it.hd) + "</div>" : it.list ? '<div class="lst">' + it.list + "</div>" : '<button data-i="' + i + '">' + (it.ico ? ico(it.ico) : "") + "<span>" + esc(it.l) + "</span></button>")).join("");
+  document.body.appendChild(m); const r = m.getBoundingClientRect(); m.style.left = Math.min(x, innerWidth - r.width - 8) + "px"; m.style.top = Math.min(y, innerHeight - r.height - 8) + "px";
+  m.onclick = (e) => { const b = e.target.closest("button[data-i]"); if (b) { const it = items[+b.dataset.i]; close(); it.fn(); } };
+  setTimeout(() => document.addEventListener("mousedown", function h(e) { if (!m.contains(e.target)) { m.remove(); document.removeEventListener("mousedown", h); } }), 0);
+  return m;
+}
+
+async function patchCamp(id, p, msg) { await api("campaign", { id, ...p }); toast(msg, true); await load("view"); }
+async function campMenu(id, x, y) {
+  const c = S.view.campaigns.find((k) => k.id === id); if (!c) return;
+  menu(x, y, [
+    { l: c.link_code ? "Lien MYM : " + c.link_code : "Associer un lien MYM (abonnés)", ico: "link", fn: () => linkPicker(c) },
+    { l: c.model ? "Modèle : " + c.model : "Indiquer la modèle", ico: "user", fn: () => textBox("Modèle de la campagne", c.model || "", (v) => patchCamp(c.id, { model: v }, "Modèle enregistrée")) },
+    { l: "Renommer", ico: "edit", fn: () => textBox("Nom de la campagne", c.name, (v) => v && patchCamp(c.id, { name: v }, "Nom enregistré")) },
+    { l: "Fusionner avec une autre campagne…", ico: "merge", fn: () => mergePicker(c) },
+    ...(c.merged.length ? [{ l: "Séparer les sources fusionnées", ico: "merge", fn: async () => { for (const m of c.merged) await api("campaign", { id: m, merge_into: "" }); toast("Sources séparées", true); load("view"); } }] : []),
+    { l: "Masquer cette campagne", ico: "eyeoff", fn: () => patchCamp(c.id, { hidden: true }, "Campagne masquée") },
+  ]);
+}
+function textBox(title, val, ok) { modal("<h3>" + esc(title) + '</h3><input id="tb" value="' + esc(val) + '" placeholder="Vide"><div class="mbtn"><button class="b" data-x>Annuler</button><button class="b p" data-ok>Enregistrer</button></div>', (d) => { const i = $("#tb", d); i.focus(); i.select(); const go = () => { close(); ok(i.value.trim()); }; $("[data-x]", d).onclick = close; $("[data-ok]", d).onclick = go; i.onkeydown = (e) => { if (e.key === "Enter") go(); }; }); }
+async function linkPicker(c) {
+  if (!S.links) S.links = (await api("links")).links;
+  const norm = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  const L = S.links.slice().sort((a, b) => (norm(b.name) === norm(c.name)) - (norm(a.name) === norm(c.name)));
+  modal('<h3>' + ico("link") + " Lien MYM de « " + esc(c.name) + ' »</h3><div class="note" style="margin:0 0 8px">Les abonnés de la campagne seront lus chaque jour sur ce lien de tracking (prioritaires sur la saisie manuelle).</div><input id="lq" placeholder="Rechercher un lien"><div class="menu" style="position:static;box-shadow:none;margin-top:8px;max-height:300px;overflow:auto" id="ll"></div><div class="mbtn">' + (c.link_code ? '<button class="b" data-un>Retirer le lien</button>' : "") + '<button class="b" data-x>Annuler</button></div>', (d) => {
+    const draw = () => { const q = norm($("#lq", d).value); $("#ll", d).innerHTML = L.filter((l) => !q || norm(l.name).includes(q) || norm(l.code).includes(q)).slice(0, 80).map((l) => '<button data-code="' + esc(l.code) + '"' + (l.code === c.link_code ? ' class="sel"' : "") + '><span style="flex:1">' + esc(l.name) + '</span><span class="faint num">' + int(l.subs) + " subs</span></button>").join("") || '<div class="hd">Aucun lien</div>'; };
+    draw(); $("#lq", d).oninput = draw; $("#lq", d).focus();
+    $("#ll", d).onclick = (e) => { const b = e.target.closest("[data-code]"); if (b) { close(); patchCamp(c.id, { link_code: b.dataset.code }, "Lien MYM associé"); } };
+    $("[data-x]", d).onclick = close; const u = $("[data-un]", d); if (u) u.onclick = () => { close(); patchCamp(c.id, { link_code: "" }, "Lien retiré"); };
+  });
+}
+function mergePicker(c) {
+  const others = S.view.campaigns.filter((x) => x.id !== c.id);
+  modal("<h3>" + ico("merge") + " Fusionner « " + esc(c.name) + ' »</h3><div class="note" style="margin:0 0 8px">Quand une campagne suivie à la main est aussi branchée par API, fusionne-les : l\'API fournit dépense et clics, le suivi ou le lien MYM les abonnés, sans double comptage.</div><div class="menu" style="position:static;box-shadow:none;max-height:300px;overflow:auto">' + others.map((o) => '<button data-into="' + esc(o.id) + '">' + logo(o.platform) + '<span style="flex:1">' + esc(o.name) + '</span><span class="tag">' + (o.source === "api" ? "API" : "Suivi") + "</span></button>").join("") + '</div><div class="mbtn"><button class="b" data-x>Annuler</button></div>', (d) => {
+    $("[data-x]", d).onclick = close;
+    d.querySelector(".menu").onclick = (e) => { const b = e.target.closest("[data-into]"); if (!b) return; close(); const into = b.dataset.into; const tgt = S.view.campaigns.find((x) => x.id === into);
+      // la campagne API reste la principale
+      if (tgt && tgt.source !== "api" && c.source === "api") patchCamp(into, { merge_into: c.id }, "Campagnes fusionnées"); else patchCamp(c.id, { merge_into: into }, "Campagnes fusionnées"); };
+  });
+}
+
+function cxForm(conn) {
+  const C = S.meta.connectors; let pf = conn ? conn.platform : C[0].id;
+  const draw = (d) => {
+    const cx = C.find((x) => x.id === pf);
+    const val = (k) => { if (!conn) return ""; if (k === "account_ref") return conn.account_ref || ""; if (k.startsWith("config.")) return (conn.config || {})[k.slice(7)] || ""; return ""; };
+    $(".modal", d).innerHTML = "<h3>" + (conn ? "Modifier la connexion" : "Connecter un compte publicitaire") + "</h3>" +
+      '<div class="prop"><span>Plateforme</span><div class="pick">' + C.map((x) => '<button class="' + (x.id === pf ? "on" : "") + '" data-pf="' + x.id + '"' + (conn ? " disabled" : "") + ">" + logo(x.id) + esc(x.label) + "</button>").join("") + "</div></div>" +
+      '<div class="prop"><span>Nom</span><input data-f="label" placeholder="Vide" value="' + esc(conn ? conn.label : "") + '"></div>' +
+      cx.fields.map((f) => '<div class="prop"><span>' + esc(f.label) + '</span><input data-f="' + f.k + '" type="' + (f.secret ? "password" : "text") + '" placeholder="' + esc(f.secret && conn && conn.has_secret ? "Enregistré · laisser vide pour garder" : f.placeholder || "Vide") + '" value="' + esc(f.secret ? "" : val(f.k)) + '" autocomplete="off"></div>' + (f.help ? '<div class="prop" style="margin-top:-6px"><span></span><div class="faint" style="font-size:11px">' + esc(f.help) + "</div></div>" : "")).join("") +
+      '<div class="prop"><span>Modèle</span><input data-f="model" placeholder="Vide" value="' + esc(conn ? conn.model || "" : "") + '"></div>' +
+      (cx.docs ? '<div class="note">Obtenir le jeton : <a href="' + esc(cx.docs) + '" target="_blank" rel="noopener" style="color:var(--acc)">documentation officielle</a>. Lecture seule : rien n\'est modifié sur le compte.</div>' : "") +
+      '<div class="mbtn"><button class="b" data-x>Annuler</button><button class="b p" data-ok>' + (conn ? "Enregistrer" : "Ajouter") + "</button></div>";
+    d.querySelectorAll("[data-pf]").forEach((b) => (b.onclick = () => { pf = b.dataset.pf; draw(d); }));
+    $("[data-x]", d).onclick = close;
+    $("[data-ok]", d).onclick = async () => {
+      const body = { platform: pf, config: {} }; if (conn) body.id = conn.id;
+      d.querySelectorAll("[data-f]").forEach((i) => { const k = i.dataset.f, v = i.value.trim(); if (k.startsWith("config.")) body.config[k.slice(7)] = v; else if (k !== "secret" || v) body[k] = v; });
+      if (!body.account_ref) { toast("Indique l'identifiant du compte"); return; }
+      if (!conn && !body.secret) { toast("Le jeton d'accès est nécessaire"); return; }
+      const b = $("[data-ok]", d); b.disabled = true; b.textContent = "Vérification…";
+      try {
+        const r = await api("connection", body);
+        close(); S.conns = null; await load("view");
+        if (r.test && r.test.ok) toast("Compte connecté : " + r.test.name + (r.sync && r.sync.ok ? " · " + r.sync.campaigns + " campagnes importées" : ""), true);
+        else toast("Enregistré, mais le compte ne répond pas : " + ((r.test && r.test.error) || "erreur"));
+      } catch (e) { b.disabled = false; b.textContent = conn ? "Enregistrer" : "Ajouter"; toast(e.message); }
+    };
+  };
+  modal("", draw);
+}
+function cxMenu(id, x, y) {
+  const c = S.conns.find((k) => k.id === id); if (!c) return;
+  menu(x, y, [
+    { l: "Modifier / changer le jeton", ico: "edit", fn: () => cxForm(c) },
+    { l: "Resynchroniser tout l'historique", ico: "sync", fn: async () => { toast("Synchronisation…"); await api("sync", { connection: c.id, full: true }); S.conns = null; await load("view"); toast("Historique resynchronisé", true); } },
+    { l: c.active ? "Mettre en pause" : "Réactiver", ico: c.active ? "eyeoff" : "eye", fn: async () => { await api("connection", { id: c.id, platform: c.platform, label: c.label, account_ref: c.account_ref, model: c.model, active: !c.active, config: {} }); S.conns = null; render(); toast(c.active ? "Connexion en pause" : "Connexion réactivée", true); } },
+    { l: "Supprimer la connexion", ico: "trash", fn: () => confirmBox("Supprimer cette connexion ?", "Le jeton est effacé. Les campagnes et leur historique restent consultables.", async () => { await api("connection/delete", { id: c.id }); S.conns = null; await load("view"); toast("Connexion supprimée", true); }) },
+  ]);
+}
+
+async function settingsBox() {
+  if (!S.settings) S.settings = await api("settings");
+  const s = JSON.parse(JSON.stringify(S.settings));
+  modal("", (d) => {
+    const R = s.rules, P = s.report;
+    $(".modal", d).innerHTML = "<h3>" + ico("gear") + " Rapports et alertes</h3>" +
+      '<div class="prop"><span>Envois automatiques</span><div><span class="sw' + (P.enabled ? " on" : "") + '" data-sw></span> <span class="faint" style="margin-left:6px">' + (P.enabled ? "activés" : "désactivés") + "</span></div></div>" +
+      '<div class="prop"><span>Heure du récap</span><input data-r="report.hour" type="number" min="0" max="23" value="' + P.hour + '"></div>' +
+      '<div class="prop"><span>Destinataires</span><div class="pick">' + [["admin", "Administrateur"], ["va", "VA"], ["manager", "Manager"]].map(([k, l]) => '<button class="' + (P.notify.includes(k) ? "on" : "") + '" data-to="' + k + '">' + l + "</button>").join("") + "</div></div>" +
+      '<div class="prop"><span>Telegram</span><input data-r="report.telegram" placeholder="Vide (ID du groupe, facultatif)" value="' + esc(P.telegram || "") + '"></div>' +
+      '<div class="prop"><span>Coût/sub</span><input data-r="rules.costSubPct" type="number" value="' + R.costSubPct + '"></div><div class="prop" style="margin-top:-6px"><span></span><div class="faint" style="font-size:11px">% de hausse vs la médiane des jours précédents qui déclenche une alerte</div></div>' +
+      '<div class="prop"><span>CPC</span><input data-r="rules.cpcPct" type="number" value="' + R.cpcPct + '"></div>' +
+      '<div class="prop"><span>Dépense minimum</span><input data-r="rules.minSpend" type="number" value="' + R.minSpend + '"></div>' +
+      '<div class="prop"><span>Jours de référence</span><input data-r="rules.baselineDays" type="number" value="' + R.baselineDays + '"></div>' +
+      '<div class="mbtn"><button class="b" data-x>Annuler</button><button class="b p" data-ok>Enregistrer</button></div>';
+    const sw = $("[data-sw]", d);
+    sw.onclick = () => { P.enabled = !P.enabled; sw.classList.toggle("on", P.enabled); sw.nextElementSibling.textContent = P.enabled ? "activés" : "désactivés"; };
+    const rd = (i) => { const [a, b] = i.dataset.r.split("."); s[a][b] = i.type === "number" ? Number(i.value) : i.value.trim(); };
+    d.querySelectorAll("[data-to]").forEach((b) => (b.onclick = () => { const k = b.dataset.to; P.notify = P.notify.includes(k) ? P.notify.filter((x) => x !== k) : [...P.notify, k]; b.classList.toggle("on"); }));
+    $("[data-x]", d).onclick = close;
+    $("[data-ok]", d).onclick = async () => { d.querySelectorAll("[data-r]").forEach(rd); S.settings = await api("settings", s); close(); toast("Réglages enregistrés", true); render(); };
+  });
+}
+
+// ---- chargements ----
+async function load(what) {
+  try {
+    if (what === "view") { S.view = await api("view"); if (S.meta.admin && !S.settings) S.settings = await api("settings").catch(() => null); }
+    if (what === "reports") S.reports = (await api("reports")).reports;
+    if (what === "conns") S.conns = (await api("connections")).connections;
+    render();
+  } catch (e) { if (e.message === "login") return showLogin(); toast(e.message); }
+}
+function showLogin() { $("#app").innerHTML = '<div class="empty">Connecte-toi à Sirenmy pour voir les campagnes.<br><a href="/" style="color:var(--acc)">Ouvrir Sirenmy</a></div>'; }
+
+// ---- événements ----
+document.addEventListener("click", async (e) => {
+  const t = e.target.closest("[data-tab],[data-period],[data-plat],[data-open],[data-menu],[data-metric],[data-act],[data-rday],[data-rscope],[data-cxmenu]");
+  if (!t) return;
+  if (t.dataset.menu) { e.stopPropagation(); const r = t.getBoundingClientRect(); return campMenu(t.dataset.menu, r.right - 220, r.bottom + 4); }
+  if (t.dataset.cxmenu) { const r = t.getBoundingClientRect(); return cxMenu(t.dataset.cxmenu, r.right - 220, r.bottom + 4); }
+  if (t.dataset.tab) { S.tab = t.dataset.tab; localStorage.setItem("adh.tab", S.tab); return render(); }
+  if (t.dataset.period) { S.period = t.dataset.period; localStorage.setItem("adh.period", S.period); return render(); }
+  if (t.dataset.plat) { S.plat = t.dataset.plat; return render(); }
+  if (t.dataset.metric) { S.metric = t.dataset.metric; return render(); }
+  if (t.dataset.rday) { S.repDay = t.dataset.rday; return render(); }
+  if (t.dataset.rscope) { S.repScope = t.dataset.rscope; return render(); }
+  if (t.dataset.open) { if (e.target.closest(".act")) return; S.open = S.open === t.dataset.open ? null : t.dataset.open; return render(); }
+  const a = t.dataset.act;
+  if (a === "sync") { if (S.busy) return; S.busy = true; render(); try { await api("sync", {}); await load("view"); S.conns = null; toast("Données à jour", true); } catch (er) { toast(er.message); } S.busy = false; render(); }
+  if (a === "settings") settingsBox();
+  if (a === "addcx") cxForm(null);
+  if (a === "copyrep") { const p = $(".repbody pre"); if (p) { await navigator.clipboard.writeText(p.textContent); toast("Récap copié", true); } }
+  if (a === "genrep") { toast("Génération du récap…"); try { await api("report", { send: false }); S.reports = null; await load("reports"); toast("Récap d'hier généré (non envoyé)", true); } catch (er) { toast(er.message); } }
+  if (a === "sendrep") { try { await api("report", { day: S.repDay, send: true }); S.reports = null; await load("reports"); toast("Récap envoyé", true); } catch (er) { toast(er.message); } }
+});
+document.addEventListener("contextmenu", (e) => { const r = e.target.closest("[data-open]"); if (r && S.meta && S.meta.admin) { e.preventDefault(); campMenu(r.dataset.open, e.clientX, e.clientY); } const c = e.target.closest(".cxc [data-cxmenu]") || (e.target.closest(".cxc") && e.target.closest(".cxc").querySelector("[data-cxmenu]")); if (c) { e.preventDefault(); cxMenu(c.dataset.cxmenu, e.clientX, e.clientY); } });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") close(); });
+addEventListener("resize", () => { if (S.open) drawChart(); });
+
+(async () => {
+  if (!token()) return showLogin();
+  try { S.meta = await api("meta"); } catch (e) { if (e.message === "login") return showLogin(); $("#app").innerHTML = '<div class="empty">' + esc(e.message) + "</div>"; return; }
+  if (S.tab === "cx" && !S.meta.admin) S.tab = "camp";
+  render(); await load("view");
+  setInterval(() => { if (!document.hidden && !document.querySelector(".dim")) load("view"); }, 120000);
+})();
+})();
+</script>
+</body>
+</html>
