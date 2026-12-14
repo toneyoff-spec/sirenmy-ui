@@ -101,6 +101,7 @@ svg.ch{width:100%;height:210px;display:block}
 .dim{position:fixed;inset:0;background:rgba(0,0,0,.5);display:grid;place-items:center;z-index:80}
 .modal{width:460px;max-width:calc(100vw - 24px);background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px;max-height:90vh;overflow:auto}
 .modal h3{font-size:14px;font-weight:600;margin-bottom:10px;display:flex;align-items:center;gap:8px}
+.modal h3 svg{width:16px;height:16px;flex:none;color:var(--muted)}
 .prop{display:grid;grid-template-columns:118px minmax(0,1fr);gap:8px;align-items:center;margin-bottom:7px}
 .prop>span{color:var(--muted);font-size:12.5px}
 .help{grid-column:2;font-size:11px;color:var(--faint);margin-top:-4px;margin-bottom:4px}
@@ -163,7 +164,7 @@ const I = {
   x: '<path d="M6 6l12 12M18 6 6 18"/>',
   check: '<path d="M5 12l5 5 9-10"/>',
 };
-const ico = (k, w = 1.8) => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="' + w + '" stroke-linecap="round" stroke-linejoin="round">' + I[k] + "</svg>";
+const ico = (k, w = 1.8) => '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="' + w + '" stroke-linecap="round" stroke-linejoin="round">' + I[k] + "</svg>";
 
 // ---- accès : la session Sirenmy du navigateur (même adresse que l'application) ----
 function token() { try { const o = JSON.parse(localStorage.getItem("sirenmy-web-at") || "null"); return o && o.a ? o.a : null; } catch { return null; } }
@@ -205,7 +206,7 @@ function render() {
   const al = S.view ? S.view.alerts.filter((a) => a.day >= addDays(S.meta.today, -7)).length : 0;
   const tabs = [["camp", "Campagnes"], ["rep", "Rapports"], ["alert", "Alertes", al || ""], ...(S.meta.admin ? [["cx", "Connexions"]] : [])];
   app.innerHTML =
-    '<div class="top"><h1>Campagnes</h1><div class="tabs">' + tabs.map(([k, l, c]) => '<button class="tab' + (S.tab === k ? " on" : "") + '" data-tab="' + k + '">' + l + (c ? '<span class="c">' + c + "</span>" : "") + "</button>").join("") + '</div><span class="grow"></span>' +
+    '<div class="top"><div class="tabs">' + tabs.map(([k, l, c]) => '<button class="tab' + (S.tab === k ? " on" : "") + '" data-tab="' + k + '">' + l + (c ? '<span class="c">' + c + "</span>" : "") + "</button>").join("") + '</div><span class="grow"></span>' +
     '<span class="sync">' + (S.view ? "Synchronisé " + ago(S.view.last_sync) : "") + "</span>" +
     '<button class="ib' + (S.busy ? " spin" : "") + '" data-act="sync" data-tip="Synchroniser maintenant">' + ico("sync") + "</button>" +
     (S.meta.admin ? '<button class="ib" data-act="settings" data-tip="Réglages des rapports et alertes">' + ico("gear") + "</button>" : "") + "</div>" +
@@ -235,7 +236,7 @@ function viewCampaigns() {
   const Y = sum(all, y, y);
   const kp = (k, v, s) => '<div class="kpi"><div class="k">' + k + '</div><div class="v num">' + v + '</div><div class="s">' + (s || "&nbsp;") + "</div></div>";
   let h = filters() + '<div class="kpis">' +
-    kp(from ? "Dépenses (période)" : "Dépenses depuis le début", money(T.spend), cs.length + " campagne" + (cs.length > 1 ? "s" : "")) +
+    kp(from ? "Dépenses (période)" : "Dépenses totales", money(T.spend), cs.length + " campagne" + (cs.length > 1 ? "s" : "")) +
     kp("Dépenses d'hier", money(Y.spend), dlong(y)) +
     kp("Clics", int(T.clicks), T.imp ? int(T.imp) + " impressions" : "") +
     kp("Abonnés", int(T.subs), Y.subs != null ? "+" + int(Y.subs) + " hier" : "") +
@@ -271,9 +272,10 @@ function mval(d, m) { if (m === "cps") return d.spend != null && d.subs ? d.spen
 function detail(c) {
   const cur = c.currency;
   let h = '<div class="det-in"><div class="chartbox"><div class="seg">' + METRICS.map(([k, l]) => '<button class="' + (S.metric === k ? "on" : "") + '" data-metric="' + k + '">' + l + "</button>").join("") + '</div><svg class="ch" id="chart"></svg><div class="note" style="margin-top:4px">Lancée le ' + (c.started_on ? dlong(c.started_on) : "—") + (c.link_code ? " · abonnés lus sur le lien MYM " + esc(c.link_code) : "") + (c.merged.length ? " · " + c.merged.length + " source fusionnée" : "") + "</div></div>";
-  h += '<div class="hist"><table><thead><tr><th>Jour</th><th>Dépense</th><th>Clics</th><th>Abonnés</th><th>Coût/sub</th><th>CPC</th><th>CPA</th></tr></thead><tbody>';
+  const hasCv = c.days.some((d) => d.conversions != null);
+  h += '<div class="hist"><table><thead><tr><th>Jour</th><th>Dépense</th><th>Clics</th><th>Abonnés</th><th>Coût/sub</th><th>CPC</th>' + (hasCv ? "<th>CPA</th>" : "") + "</tr></thead><tbody>";
   for (const d of c.days.slice().reverse()) {
-    h += "<tr><td>" + dlong(d.day) + '</td><td class="num">' + money(d.spend, cur) + (d.src.spend ? srcDot(d.src.spend) : "") + '</td><td class="num">' + int(d.clicks) + (d.src.clicks ? srcDot(d.src.clicks) : "") + '</td><td class="num">' + int(d.subs) + (d.src.subs ? srcDot(d.src.subs) : "") + '</td><td class="num">' + money(mval(d, "cps"), cur) + '</td><td class="num">' + money(mval(d, "cpc"), cur) + '</td><td class="num">' + money(mval(d, "cpa"), cur) + "</td></tr>";
+    h += "<tr><td>" + dlong(d.day) + '</td><td class="num">' + money(d.spend, cur) + (d.src.spend ? srcDot(d.src.spend) : "") + '</td><td class="num">' + int(d.clicks) + (d.src.clicks ? srcDot(d.src.clicks) : "") + '</td><td class="num">' + int(d.subs) + (d.src.subs ? srcDot(d.src.subs) : "") + '</td><td class="num">' + money(mval(d, "cps"), cur) + '</td><td class="num">' + money(mval(d, "cpc"), cur) + "</td>" + (hasCv ? '<td class="num">' + money(mval(d, "cpa"), cur) + "</td>" : "") + "</tr>";
   }
   if (!c.days.length) h += '<tr><td colspan="7" class="empty">Aucune journée enregistrée.</td></tr>';
   return h + "</tbody></table></div></div>";
@@ -296,7 +298,7 @@ function drawChart() {
   for (let i = 0; i <= 4; i++) { const v = mx * i / 4, yy = y(v); s += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + yy + '" y2="' + yy + '" stroke="#2F3037"/><text x="' + (L - 6) + '" y="' + (yy + 3) + '" fill="#6E6F78" font-size="10" text-anchor="end">' + (isMoney ? nf(mx < 10 ? 1 : 0).format(v) : nf(0).format(v)) + "</text>"; }
   const bars = ["spend", "subs", "clicks"].includes(m);
   const col = { spend: "#6B9DFF", subs: "#3CC391", clicks: "#B79CFF", cps: "#E8B04A", cpc: "#FF8FA3", cpa: "#5FD3E6" }[m];
-  if (bars) vals.forEach((v, i) => { if (v == null) return; const bw = Math.max(2, step * 0.66); s += '<rect x="' + (L + i * step + (step - bw) / 2) + '" y="' + y(v) + '" width="' + bw + '" height="' + Math.max(1, H - B - y(v)) + '" rx="2" fill="' + col + '"/>'; });
+  if (bars) vals.forEach((v, i) => { if (v == null) return; const bw = Math.min(26, Math.max(2, step * 0.66)); s += '<rect x="' + (L + i * step + (step - bw) / 2) + '" y="' + y(v) + '" width="' + bw + '" height="' + Math.max(1, H - B - y(v)) + '" rx="2" fill="' + col + '"/>'; });
   else { let p = ""; vals.forEach((v, i) => { if (v == null) { p += " "; return; } const X = L + i * step + step / 2; p += (p.endsWith(" ") || !p ? "M" : "L") + X.toFixed(1) + "," + y(v).toFixed(1); }); s += '<path d="' + p.replace(/ /g, "") + '" fill="none" stroke="' + col + '" stroke-width="2"/>'; vals.forEach((v, i) => { if (v != null) s += '<circle cx="' + (L + i * step + step / 2) + '" cy="' + y(v) + '" r="2.5" fill="' + col + '"/>'; }); }
   const every = Math.ceil(days.length / Math.max(1, Math.floor((W - L) / 60)));
   days.forEach((d, i) => { if (i % every === 0) s += '<text x="' + (L + i * step + step / 2) + '" y="' + (H - 6) + '" fill="#6E6F78" font-size="10" text-anchor="middle">' + dshort(d) + "</text>"; });
@@ -314,7 +316,7 @@ function viewReports() {
   const list = S.reports.filter((r) => r.day === S.repDay);
   const r = list.find((x) => x.scope === S.repScope) || list[0];
   const head = '<div class="rephd">' + (S.meta.admin ? '<button class="ib" data-act="genrep" data-tip="Générer le récap d\'hier (aperçu, sans envoi)">' + ico("play") + "</button>" : "") + "</div>";
-  if (!days.length) return '<div class="card"><div class="empty">Aucun récapitulatif pour l\'instant.' + (S.meta.admin ? ' <button class="b" data-act="genrep" style="margin-left:8px">' + "Générer celui d'hier</button>" : "") + "</div></div>";
+  if (!days.length) return '<div class="card"><div class="empty">Aucun récapitulatif pour l\'instant.' + (S.meta.admin ? ' <button class="ib" data-act="genrep" data-tip="Générer le récap d\'hier (aperçu, sans envoi)" style="vertical-align:middle;margin-left:6px">' + ico("play") + "</button>" : "") + "</div></div>";
   return '<div class="rep"><div class="days">' + days.map((d) => { const g = S.reports.find((x) => x.day === d && x.scope === "global"); return '<button class="' + (d === S.repDay ? "on" : "") + '" data-rday="' + d + '"><span>' + dlong(d) + '</span><span class="faint">' + (g && g.sent ? "envoyé" : "") + "</span></button>"; }).join("") + "</div>" +
     '<div class="repbody"><div class="rephd"><div class="seg">' + list.map((x) => '<button class="' + (r && x.scope === r.scope ? "on" : "") + '" data-rscope="' + x.scope + '">' + (x.scope === "global" ? "Global" : logo(x.scope) + esc(PI(x.scope).label)) + "</button>").join("") + '</div><span class="grow"></span><button class="ib" data-act="copyrep" data-tip="Copier le texte">' + ico("copy") + "</button>" + (S.meta.admin ? '<button class="ib" data-act="sendrep" data-tip="Envoyer ce récap maintenant (notifications' + (S.settings && S.settings.report.telegram ? " + Telegram" : "") + ')">' + ico("send") + "</button>" : "") + head + "</div><pre>" + esc(r ? r.body : "") + "</pre>" +
     (r && r.sent ? '<div class="note">Envoyé ' + ago(r.sent.at) + "</div>" : "") + "</div></div>";
