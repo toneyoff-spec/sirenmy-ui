@@ -175,6 +175,9 @@ svg.ch{width:100%;height:210px;display:block}
 .ellist .ty{color:var(--faint);font-size:11px;width:92px;flex:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .menu button[disabled]{opacity:.45;cursor:default}
 .st-p{color:var(--warn)}
+/* compteurs de la supervision */
+.kpis.k5{grid-template-columns:repeat(5,1fr)}
+@media (max-width:900px){.kpis.k5{grid-template-columns:repeat(2,1fr)}.kpis.k5 .kpi:first-child{grid-column:span 2}.kpis.k5 .kpi:last-child{display:block}}
 @media (max-width:900px){.sup{grid-template-columns:1fr}.mrow{grid-template-columns:minmax(0,1fr) auto auto}.mrow .hide-m{display:none}}
 html.embed body{padding:8px 10px 24px}
 html.embed .sync{display:none}
@@ -529,7 +532,7 @@ function viewSup() {
   const totBal = bud.reduce((s, b) => s + b.balance, 0);
   const kp = (k, v, s) => '<div class="kpi"><div class="k">' + k + '</div><div class="v num">' + v + '</div><div class="s">' + (s || "&nbsp;") + "</div></div>";
   const dl = Y.cps != null && B7.cps ? Math.round((Y.cps / B7.cps - 1) * 100) : null;
-  let h = '<div class="kpis" style="grid-template-columns:repeat(5,1fr)">' +
+  let h = '<div class="kpis k5">' +
     kp("À traiter", T.filter((x) => x.sev <= 2).length, T.filter((x) => x.sev === 0).length ? '<span style="color:var(--neg)">' + T.filter((x) => x.sev === 0).length + " incident" + (T.filter((x) => x.sev === 0).length > 1 ? "s" : "") + " ouvert" + (T.filter((x) => x.sev === 0).length > 1 ? "s" : "") + "</span>" : "aucun incident ouvert") +
     kp("Dépenses d'hier", money(Y.spend), B7.spend != null ? money(B7.spend / 7) + "/jour sur 7 j" : "") +
     kp("Abonnés d'hier", int(Y.subs), B7.subs != null ? nf(1).format(B7.subs / 7) + "/jour sur 7 j" : "") +
@@ -552,7 +555,7 @@ function viewSup() {
     const inc = T.filter((x) => x.sev <= 1 && (x.model === m.id || x.model === mn || (x.camp && x.camp.model === mn))).length;
     const mb = bud.filter((b) => b.model === mn || b.model === m.id);
     return '<div class="mrow"><div class="nm"><i class="dot" style="background:' + (inc ? "var(--neg)" : T.some((x) => x.sev === 2 && (x.model === mn || (x.camp && x.camp.model === mn))) ? "var(--warn)" : mc.length ? "var(--pos)" : "var(--faint)") + '"></i><span>' + esc(m.nom) + '</span><span class="cnt">' + mc.length + " camp.</span></div>" +
-      '<div class="num" title="Dépenses · abonnés d\'hier">' + money(my.spend) + " · " + int(my.subs) + '</div><div class="num hide-m" title="Budget restant sur ses comptes">' + (mb.length ? money(mb.reduce((s, b) => s + b.balance, 0)) : '<span class="faint">—</span>') + "</div><div>" + whoChip(null, m.id, "m:" + m.id) + "</div></div>";
+      '<div class="num" title="Dépenses · abonnés d\'hier">' + (my.spend == null && my.subs == null ? '<span class="faint">—</span>' : money(my.spend) + " · " + int(my.subs) + " subs") + '</div><div class="num hide-m" title="Budget restant sur ses comptes">' + (mb.length ? money(mb.reduce((s, b) => s + b.balance, 0)) : '<span class="faint">—</span>') + "</div><div>" + whoChip(null, m.id, "m:" + m.id) + "</div></div>";
   }).join("") + "</div>";
   // budgets
   if (bud.length) h += '<div class="card"><div class="cardh">Budget des comptes<span class="cnt">top-ups − dépenses saisies</span></div>' + bud.map((b) => {
