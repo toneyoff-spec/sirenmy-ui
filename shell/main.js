@@ -297,6 +297,20 @@ const HOME_JS = `(function(){
     }, 400);
   } catch (e) {}
 })();`;
+/* Une page intégrée en arrière-plan (MYM, Discord, FansSquare…) qui se recharge ou se « focalise » ne doit JAMAIS voler le clavier à l'interface : sinon la saisie s'arrête en plein mot et il faut recliquer. */
+app.on('web-contents-created', (_e, wc) => {
+  try {
+    wc.on('focus', () => {
+      try {
+        if (!win || win.isDestroyed() || wc === win.webContents) return;
+        let known = false, shown = false;
+        for (const [id, v] of views) { if (v && v.view && v.view.webContents === wc) { known = true; shown = String(id) === String(activeId) && !v.gate; } }
+        if (!known || shown) return;
+        setTimeout(() => { try { if (win && !win.isDestroyed() && !win.webContents.isFocused()) win.webContents.focus(); } catch (e) {} }, 0);
+      } catch (e) {}
+    });
+  } catch (e) {}
+});
 function layout() {
   if (!win) return;
   const [w, h] = win.getContentSize();
