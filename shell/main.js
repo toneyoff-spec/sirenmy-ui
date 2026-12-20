@@ -1042,7 +1042,7 @@ async function fsImportMedia(job) {
   if (!/^[A-Za-z0-9_-]{6,40}$/.test(String(p.fs_creator || ''))) throw new Error('créatrice inconnue');
   await fsLoad(wc, 'https://app.fansquare.so/cloud/' + p.fs_creator); await fsSleep(5000);
   const dir = path.join(os.tmpdir(), 'sirenmy-fs-' + job.id.slice(0, 8)); fs.mkdirSync(dir, { recursive: true });
-  const out = [];
+  const out = []; let cur = '';
   try {
     let list = Array.isArray(p.files) ? p.files.slice(0, 40) : [];
     if (p.test) { // fichier de test généré (petite image unie)
@@ -1051,7 +1051,7 @@ async function fsImportMedia(job) {
       list = [{ name: 'test-sirenmy.png', local: fp }];
     }
     for (let i = 0; i < list.length; i++) {
-      const f = list[i]; let fp = p.test ? f.local : null;
+      const f = list[i]; let fp = p.test ? f.local : null; cur = (i + 1) + '/' + list.length + ' ' + String(f.name || '').slice(0, 60);
       if (!fp) { // téléchargement depuis le Drive de l'équipe
         const fu = String(f.url); const r = await net.fetch(fu, fu.startsWith(FS_SRV) ? { headers: { authorization: 'Bearer ' + await token(), 'x-role': 'admin' } } : {});
         if (!r.ok) throw new Error('téléchargement ' + r.status);
@@ -1061,7 +1061,7 @@ async function fsImportMedia(job) {
       out.push({ name: f.name, id, ref: (f.ref === undefined ? null : f.ref) });
       await rpc('app_fsjob_update', { p_id: job.id, p_status: 'running', p_progress: { done: i + 1, total: list.length } }).catch(() => {});
     }
-  } finally { try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) {} }
+  } catch (e) { if (cur && e && e.message && e.message.indexOf('[fichier ') < 0) e.message = '[fichier ' + cur + '] ' + e.message; throw e; } finally { try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) {} }
   const res = { media: out };
   if (p.link) { // test : rattache le média à un script existant
     let cid = p.link.collection_id;
@@ -1085,7 +1085,7 @@ async function fsJobTick() {
       else if (job.type === 'relaunch') { await rpc('app_fsjob_update', { p_id: job.id, p_status: 'done', p_result: { ok: true } }); setTimeout(() => { app.relaunch(); app.exit(0); }, 800); return; }
       else throw new Error('type de tâche inconnu');
       await rpc('app_fsjob_update', { p_id: job.id, p_status: 'done', p_result: result });
-    } catch (e) { await rpc('app_fsjob_update', { p_id: job.id, p_status: 'error', p_result: { error: String((e && e.message) || e).slice(0, 400) } }).catch(() => {}); }
+    } catch (e) { await rpc('app_fsjob_update', { p_id: job.id, p_status: 'error', p_result: { error: String((e && e.message) || e).slice(0, 400), job: job.id, type: job.type } }).catch(() => {}); }
   } catch (e) { /* hors ligne : on réessaie au prochain tour */ } finally { fsJobBusy = false; await fsEmulOff(); }
 }
 setInterval(() => { fsJobTick(); }, 4000);
