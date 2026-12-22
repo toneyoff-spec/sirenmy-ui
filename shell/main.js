@@ -1050,16 +1050,40 @@ async function fsImportMedia(job) {
       const fp = path.join(dir, 'test-sirenmy.png'); fs.writeFileSync(fp, nativeImage.createFromBitmap(buf, { width: w, height: h }).toPNG());
       list = [{ name: 'test-sirenmy.png', local: fp }];
     }
+    /* reprise : les médias déjà déposés par un essai précédent (même fichier du Drive) ne sont pas renvoyés */
+    const key = (f) => String(f.url || f.name || '').split('?')[0].replace(/^https?:\/\/[^/]+/, '');
+    const done = new Map();
+    if (!p.test) { try { const prev = await rpc('app_fsjob_prev', { p_creator: p.fs_creator }); (Array.isArray(prev) ? prev : []).forEach((x) => { if (x && x.key && x.id) done.set(x.key, x.id); }); } catch (e) { /* pas de reprise possible : on dépose tout */ } }
+    const netErr = (m) => /ERR_NETWORK|ERR_TIMED_OUT|ERR_INTERNET|ERR_CONNECTION|ERR_NAME|ERR_SOCKET|ERR_ADDRESS|ERR_PROXY|fetch failed|ECONN|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|terminated|socket|dépôt trop long|champ de dépôt/i.test(String(m || ''));
+    const keep = [];
     for (let i = 0; i < list.length; i++) {
-      const f = list[i]; let fp = p.test ? f.local : null; cur = (i + 1) + '/' + list.length + ' ' + String(f.name || '').slice(0, 60);
-      if (!fp) { // téléchargement depuis le Drive de l'équipe
-        const fu = String(f.url); const r = await net.fetch(fu, fu.startsWith(FS_SRV) ? { headers: { authorization: 'Bearer ' + await token(), 'x-role': 'admin' } } : {});
-        if (!r.ok) throw new Error('téléchargement ' + r.status);
-        fp = path.join(dir, String(i).padStart(3, '0') + '-' + String(f.name || 'media').replace(/[^\w.\-]+/g, '_')); fs.writeFileSync(fp, Buffer.from(await r.arrayBuffer()));
+      const f = list[i]; cur = (i + 1) + '/' + list.length + ' ' + String(f.name || '').slice(0, 60);
+      const k = p.test ? '' : key(f); let id = k ? done.get(k) : '';
+      if (!id) {
+        let lastErr;
+        for (let att = 0; att < 5 && !id; att++) { // un réseau qui change ou coupe ne doit pas tout annuler : on réessaie ce fichier
+          let fp = p.test ? f.local : null;
+          try {
+            if (!fp) { // téléchargement depuis le Drive de l'équipe, écrit directement sur le disque (pas en mémoire)
+              const fu = String(f.url); const r = await net.fetch(fu, fu.startsWith(FS_SRV) ? { headers: { authorization: 'Bearer ' + await token(), 'x-role': 'admin' } } : {});
+              if (!r.ok) throw new Error('téléchargement ' + r.status);
+              fp = path.join(dir, String(i).padStart(3, '0') + '-' + String(f.name || 'media').replace(/[^\w.\-]+/g, '_'));
+              await require('stream/promises').pipeline(require('stream').Readable.fromWeb(r.body), fs.createWriteStream(fp));
+            }
+            id = await fsUploadOne(wc, fp, () => {});
+          } catch (e) {
+            lastErr = e; if (!netErr(e && e.message) || att >= 4) throw e;
+            fsJobLog('fichier ' + cur + ' : ' + ((e && e.message) || e) + ' · nouvel essai ' + (att + 2) + '/5');
+            await rpc('app_fsjob_update', { p_id: job.id, p_status: 'running', p_progress: { done: i, total: list.length, files: keep, retry: att + 1 } }).catch(() => {});
+            await fsSleep(8000 * (att + 1));
+            try { if (!p.test) { await fsLoad(wc, 'https://app.fansquare.so/cloud/' + p.fs_creator); await fsSleep(5000); } } catch (e2) { /* on réessaie quand même */ }
+          } finally { if (fp && !p.test) { try { fs.rmSync(fp, { force: true }); } catch (e3) {} } }
+        }
+        if (!id) throw lastErr || new Error('dépôt échoué');
+        if (k) { done.set(k, id); keep.push({ key: k, id }); }
       }
-      const id = await fsUploadOne(wc, fp, () => {});
       out.push({ name: f.name, id, ref: (f.ref === undefined ? null : f.ref) });
-      await rpc('app_fsjob_update', { p_id: job.id, p_status: 'running', p_progress: { done: i + 1, total: list.length } }).catch(() => {});
+      await rpc('app_fsjob_update', { p_id: job.id, p_status: 'running', p_progress: { done: i + 1, total: list.length, files: keep } }).catch(() => {});
     }
   } catch (e) { if (cur && e && e.message && e.message.indexOf('[fichier ') < 0) e.message = '[fichier ' + cur + '] ' + e.message; throw e; } finally { try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) {} }
   const res = { media: out };
