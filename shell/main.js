@@ -974,6 +974,7 @@ async function fsNetStart(wc, wantBodies) {
         const rec = { m: r.method, u: r.url.slice(0, 260), body: r.postData ? String(r.postData).slice(0, 600) : (r.hasPostData ? '(corps binaire/gros)' : ''), id: p.requestId };
         pend.set(p.requestId, rec); out.push(rec);
       } else if (method === 'Network.responseReceived') { const rec = pend.get(p.requestId); if (rec) { rec.s = p.response.status; rec.mt = p.response.mimeType; } }
+      else if (method === 'Network.loadingFailed') { const rec = pend.get(p.requestId); if (rec && p.errorText && !/ERR_ABORTED/.test(p.errorText)) rec.err = p.errorText; }
       else if (method === 'Network.loadingFinished') {
         const rec = pend.get(p.requestId); if (rec && /json|text/i.test(rec.mt || '') && out.length < 200) { try { const b = await dbg.sendCommand('Network.getResponseBody', { requestId: p.requestId }); rec.r = String(b.body || '').slice(0, wantBodies || 700); } catch (e) {} }
       }
@@ -1031,6 +1032,8 @@ async function fsUploadOne(wc, filePath, onTick) {
       await fsSleep(1500);
       for (const c of cap.peek()) { const m = /\/v1\/media\/?\?ids=([0-9a-f-]{36})/.exec(c.u || ''); if (m) { id = m[1]; break; } }
       if (onTick) onTick();
+      const bad = cap.peek().find((c) => (c.s >= 400 || c.err) && !/presence/.test(c.u || ''));
+      if (bad && Date.now() - t0 > 45000) { const why = (bad.s ? bad.s : bad.err) + ' ' + String(bad.u || '').replace(/^https?:\/\/[^/]+/, '').split('?')[0].slice(0, 60) + (bad.r ? ' ' + String(bad.r).replace(/\s+/g, ' ').slice(0, 120) : ''); throw new Error((bad.s && bad.s < 500 ? 'refusé par Fansquare · ' : 'dépôt trop long · ') + why); }
     }
     if (!id) throw new Error('dépôt trop long');
     await fsSleep(2500);
@@ -1042,7 +1045,7 @@ async function fsImportMedia(job) {
   if (!/^[A-Za-z0-9_-]{6,40}$/.test(String(p.fs_creator || ''))) throw new Error('créatrice inconnue');
   await fsLoad(wc, 'https://app.fansquare.so/cloud/' + p.fs_creator); await fsSleep(5000);
   const dir = path.join(os.tmpdir(), 'sirenmy-fs-' + job.id.slice(0, 8)); fs.mkdirSync(dir, { recursive: true });
-  const out = []; let cur = '';
+  const out = []; let cur = ''; let res_failed = [];
   try {
     let list = Array.isArray(p.files) ? p.files.slice(0, 40) : [];
     if (p.test) { // fichier de test généré (petite image unie)
@@ -1055,7 +1058,7 @@ async function fsImportMedia(job) {
     const done = new Map();
     if (!p.test) { try { const prev = await rpc('app_fsjob_prev', { p_creator: p.fs_creator }); (Array.isArray(prev) ? prev : []).forEach((x) => { if (x && x.key && x.id) done.set(x.key, x.id); }); } catch (e) { /* pas de reprise possible : on dépose tout */ } }
     const netErr = (m) => /ERR_NETWORK|ERR_TIMED_OUT|ERR_INTERNET|ERR_CONNECTION|ERR_NAME|ERR_SOCKET|ERR_ADDRESS|ERR_PROXY|fetch failed|ECONN|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|terminated|socket|dépôt trop long|champ de dépôt/i.test(String(m || ''));
-    const keep = [];
+    const keep = []; const failed = [];
     for (let i = 0; i < list.length; i++) {
       const f = list[i]; cur = (i + 1) + '/' + list.length + ' ' + String(f.name || '').slice(0, 60);
       const k = p.test ? '' : key(f); let id = k ? done.get(k) : '';
@@ -1072,21 +1075,26 @@ async function fsImportMedia(job) {
             }
             id = await fsUploadOne(wc, fp, () => {});
           } catch (e) {
-            lastErr = e; if (!netErr(e && e.message) || att >= 4) throw e;
+            lastErr = e; if (!netErr(e && e.message) || att >= (/trop long/.test(String(e && e.message)) ? 1 : 4)) break;
             fsJobLog('fichier ' + cur + ' : ' + ((e && e.message) || e) + ' · nouvel essai ' + (att + 2) + '/5');
             await rpc('app_fsjob_update', { p_id: job.id, p_status: 'running', p_progress: { done: i, total: list.length, files: keep, retry: att + 1 } }).catch(() => {});
             await fsSleep(8000 * (att + 1));
             try { if (!p.test) { await fsLoad(wc, 'https://app.fansquare.so/cloud/' + p.fs_creator); await fsSleep(5000); } } catch (e2) { /* on réessaie quand même */ }
           } finally { if (fp && !p.test) { try { fs.rmSync(fp, { force: true }); } catch (e3) {} } }
         }
-        if (!id) throw lastErr || new Error('dépôt échoué');
+        if (!id) { /* ce fichier ne passe pas : on le note et on continue avec les suivants (rien n'est perdu pour les autres) */
+          const why = String((lastErr && lastErr.message) || 'dépôt échoué').slice(0, 160); failed.push({ name: f.name, why }); fsJobLog('fichier ' + cur + ' abandonné : ' + why);
+          await rpc('app_fsjob_update', { p_id: job.id, p_status: 'running', p_progress: { done: i + 1, total: list.length, files: keep, failed } }).catch(() => {});
+          continue;
+        }
         if (k) { done.set(k, id); keep.push({ key: k, id }); }
       }
       out.push({ name: f.name, id, ref: (f.ref === undefined ? null : f.ref) });
-      await rpc('app_fsjob_update', { p_id: job.id, p_status: 'running', p_progress: { done: i + 1, total: list.length, files: keep } }).catch(() => {});
+      await rpc('app_fsjob_update', { p_id: job.id, p_status: 'running', p_progress: { done: i + 1, total: list.length, files: keep, failed } }).catch(() => {});
     }
+    res_failed = failed;
   } catch (e) { if (cur && e && e.message && e.message.indexOf('[fichier ') < 0) e.message = '[fichier ' + cur + '] ' + e.message; throw e; } finally { try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) {} }
-  const res = { media: out };
+  const res = { media: out, failed: res_failed };
   if (p.link) { // test : rattache le média à un script existant
     let cid = p.link.collection_id;
     if (!cid && p.link.new_collection) { res.coll = await fsSrv('POST', '/fansquare/collection', { creator_id: p.link.creator_id, name: p.link.new_collection }); cid = res.coll.id; }
