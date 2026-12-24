@@ -863,6 +863,28 @@ async function openFansquare({ rect, url, preload = false } = {}) {
   wc.loadURL(url && FS_OK.test(url) ? url : FS_HOME).catch(() => {});
   return { reused: false };
 }
+/* envoi d'UNE partie d'un fichier du Drive vers un lien signé MYM, depuis l'ordinateur (aucune limite de taille côté serveur, aucune perte de qualité) :
+   le stockage MYM refuse l'envoi « en flux » du serveur ; ici la partie part avec sa taille exacte */
+handle('fs:putPart', async ({ src, offset, length, url, headers }) => {
+  const off = Number(offset), len = Number(length);
+  if (!(off >= 0) || !(len > 0) || len > 120 * 1048576) throw new Error('partie invalide');
+  let s, t; try { s = new URL(String(src)); t = new URL(String(url)); } catch (e) { throw new Error('lien invalide'); }
+  if (s.protocol !== 'https:' || !/(^|\.)b-cdn\.net$/.test(s.hostname)) throw new Error('source refusée');
+  if (t.protocol !== 'https:' || !t.hostname.includes('.') || /^[\d.]+$/.test(t.hostname) || /(^|\.)(localhost|internal|local)$/.test(t.hostname)) throw new Error('lien refusé');
+  const g = await net.fetch(s.toString(), { headers: { range: 'bytes=' + off + '-' + (off + len - 1) } });
+  if (!(g.status === 206 || (g.status === 200 && off === 0))) throw new Error('source ' + g.status);
+  const chunks = []; let got = 0; const reader = g.body.getReader();
+  for (;;) { const { done, value } = await reader.read(); if (done) break; const b = Buffer.from(value); chunks.push(b); got += b.length; if (got > len + 1024) throw new Error('source trop grande'); }
+  const buf = Buffer.concat(chunks).subarray(0, len);
+  if (buf.length !== len) throw new Error('fichier incomplet (' + buf.length + '/' + len + ')');
+  return await new Promise((resolve, reject) => {
+    const req = net.request({ method: 'PUT', url: t.toString() });
+    for (const [k, v] of Object.entries(headers || {})) { const kk = String(k).toLowerCase(); if (['host', 'content-length', 'authorization', 'connection', 'transfer-encoding'].includes(kk)) continue; try { req.setHeader(kk, String(v).slice(0, 500)); } catch (e) {} }
+    req.on('response', (res) => { let body = ''; res.on('data', (c) => { if (body.length < 300) body += c.toString(); }); res.on('end', () => { if (res.statusCode >= 400) reject(new Error('le stockage MYM a refusé la partie (' + res.statusCode + ') ' + body.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120))); else resolve({ ok: true, etag: res.headers.etag || null }); }); });
+    req.on('error', (e) => reject(e));
+    req.write(buf); req.end();
+  });
+});
 handle('fs:show', async ({ rect, url }) => openFansquare({ rect, url }));
 handle('fs:window', async ({ url }) => { fsOpenWindow(url); return true; });
 handle('fs:home', async () => { const rec = views.get('fs'); if (rec) await rec.view.webContents.loadURL(FS_HOME); return true; });

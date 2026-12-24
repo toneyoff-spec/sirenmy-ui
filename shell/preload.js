@@ -22,6 +22,7 @@ contextBridge.exposeInMainWorld('sirenmy', {
   lsBack: () => call('ls:back'),
   lsCookies: () => call('ls:cookies'),
   lsSetCookies: (cookies) => call('ls:setCookies', { cookies }),
+  fsPutPart: (a) => call('fs:putPart', a),
   fsShow: (rect, url) => call('fs:show', { rect, url }),
   fsWindow: (url) => call('fs:window', { url }),
   fsHome: () => call('fs:home'),
