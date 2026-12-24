@@ -300,6 +300,9 @@ const HOME_JS = `(function(){
 /* Une page intégrée en arrière-plan (MYM, Discord, FansSquare…) qui se recharge ou se « focalise » ne doit JAMAIS voler le clavier à l'interface : sinon la saisie s'arrête en plein mot et il faut recliquer. */
 app.on('web-contents-created', (_e, wc) => {
   try {
+    wc.on('render-process-gone', () => { try { const r = recOfWc(wc); if (r) revive(r.id, r.v, 'crash'); } catch (e) {} });
+    wc.on('unresponsive', () => { try { const r = recOfWc(wc); if (!r) return; r.v.unresp = true; setTimeout(() => { if (r.v.unresp) revive(r.id, r.v, 'muet'); }, 10000); } catch (e) {} });
+    wc.on('responsive', () => { try { const r = recOfWc(wc); if (r) r.v.unresp = false; } catch (e) {} });
     wc.on('focus', () => {
       try {
         if (!win || win.isDestroyed() || wc === win.webContents) return;
@@ -327,6 +330,7 @@ function layout() {
     /* Discord : caché, la vue garde sa taille (sinon la page se remet en page à chaque défilement : clignotement, zoom bizarre) */
     if (id === 'dc') { if (vis && b.x > -2000 && b.width > 0) v.sz = { width: b.width, height: b.height }; hid.width = (v.sz && v.sz.width) || 1000; hid.height = (v.sz && v.sz.height) || 560; }
     v.view.setBounds(vis && !(id === 'dc' && b.x < -2000) ? b : hid);
+    { const was = !!v.vis; v.vis = vis && !(id === 'dc' && b.x < -2000); if (v.vis && !was) { try { v.view.webContents.invalidate(); } catch (e) {} paintGuard(id, v); } }
     /* Discord se met en page comme dans une grande fenêtre (≈1280×720) puis est réduit pour tenir dans la carte : on voit l'écran complet, même petit */
     if (id === 'dc') { try { const sz = (vis && b.x > -2000 && b.width > 0) ? b : (v.sz || { width: 1000, height: 560 }); const dz = Math.max(0.5, Math.min(1, sz.width / 1280, sz.height / 720)); v.dz = dz; const wc = v.view.webContents; if (Math.abs(wc.getZoomFactor() - dz) > 0.01) wc.setZoomFactor(dz); } catch (e) {} }
     if (id === 'dc') { try { v.view.setBorderRadius(id === activeId && embedRect && embedRect.width > 0 ? 11 : 0); } catch (e) {} }
@@ -336,6 +340,70 @@ function layout() {
     }
   }
 }
+/* ---------- pages intégrées (MYM, FansSquare, Discord, LinkScale…) : jamais d'écran gris ----------
+   Une page peut devenir grise (processus de la page tué par macOS, page figée, vue remise à l'écran sans être redessinée).
+   On la détecte (plantage, plus de réponse, image vide) et on la relance toute seule, en arrière-plan comme à l'écran. */
+const recOfWc = (wc) => { for (const [id, v] of views) if (v && v.view && v.view.webContents === wc) return { id, v }; return null; };
+const homeOf = (id) => (id === 'fs' ? FS_HOME : id === 'dc' ? DC_HOME : id === 'ls' ? LS_HOME : cfg.MYM_HOME);
+async function isBlankView(wc) {
+  const img = await wc.capturePage();
+  if (!img || img.isEmpty()) return true;
+  const b = img.resize({ width: 32, height: 20 }).toBitmap(); let lo = 255, hi = 0;
+  for (let i = 0; i < b.length; i += 4) for (let c = 0; c < 3; c++) { const x = b[i + c]; if (x < lo) lo = x; if (x > hi) hi = x; }
+  return hi - lo < 8;
+}
+function revive(id, rec, why) {
+  try {
+    if (!rec || rec.reviving || views.get(id) !== rec) return;
+    if (String(id) === 'fs' && fsJobBusy) return;
+    const now = Date.now(); rec.rv = (rec.rv || []).filter((t) => now - t < 300000); if (rec.rv.length >= 4) return; rec.rv.push(now);
+    rec.reviving = true; setTimeout(() => { rec.reviving = false; }, 12000);
+    const wc = rec.view.webContents; if (wc.isDestroyed()) return;
+    fsJobLog('page ' + id + ' relancée (' + why + ')');
+    if (why === 'muet') { try { wc.forcefullyCrashRenderer(); } catch (e) {} }
+    setTimeout(() => { try { if (wc.isDestroyed()) return; const u = wc.getURL(); wc.loadURL(/^https?:/.test(u) ? u : homeOf(String(id))).catch(() => {}); } catch (e) {} }, 500);
+  } catch (e) {}
+}
+/* à chaque fois qu'une page est remise à l'écran : on vérifie qu'elle est bien dessinée, sinon on la redessine, puis on la recharge */
+async function paintGuard(id, rec) {
+  const tok = (rec.pgTok = (rec.pgTok || 0) + 1);
+  for (let k = 0; k < 4; k++) {
+    await sleep(k === 0 ? 400 : 1300);
+    if (rec.pgTok !== tok || views.get(id) !== rec || String(activeId) !== String(id) || rec.gate || !rec.vis) return;
+    const wc = rec.view.webContents; if (wc.isDestroyed()) return;
+    if (wc.isLoading()) continue;
+    let blank = false;
+    try { blank = (wc.isCrashed && wc.isCrashed()) || (await isBlankView(wc)); } catch (e) { blank = false; }
+    if (!blank) return;
+    try { wc.invalidate(); } catch (e) {}
+    if (k === 0) { try { const bb = rec.view.getBounds(); rec.view.setBounds({ x: bb.x, y: bb.y, width: Math.max(1, bb.width - 1), height: bb.height }); setTimeout(layout, 80); } catch (e) {} }
+    else revive(String(id), rec, 'gris');
+  }
+}
+/* contrôle de fond : page plantée, figée ou vide (y compris celles qui attendent hors écran) → relancée avant qu'on y arrive */
+setInterval(async () => {
+  for (const [id, rec] of views) {
+    try {
+      const wc = rec.view.webContents; if (wc.isDestroyed() || rec.reviving || rec.gate || rec.healing) continue;
+      if (wc.isCrashed && wc.isCrashed()) { revive(String(id), rec, 'crash'); continue; }
+      if (wc.isLoading()) { rec.dead = 0; continue; }
+      let r = null;
+      try { r = await Promise.race([wc.executeJavaScript('(document.readyState||"")+"|"+((document.body&&document.body.innerText)||"").length+"|"+document.querySelectorAll("canvas,img,svg,video,input").length'), new Promise((_, j) => setTimeout(() => j(new Error('t')), 6000))]); rec.dead = 0; } catch (e) { rec.dead = (rec.dead || 0) + 1; if (rec.dead >= 2) { rec.dead = 0; revive(String(id), rec, 'muet'); } continue; }
+      const [, n, m] = String(r).split('|'); const u = wc.getURL();
+      rec.empty = (/^https?:/.test(u) && Number(n) + Number(m) === 0) ? (rec.empty || 0) + 1 : 0;
+      if (rec.empty >= 3) { rec.empty = 0; revive(String(id), rec, 'vide'); }
+    } catch (e) {}
+  }
+}, 20000);
+/* la page affichée : si l'écran est vide deux contrôles de suite, on la relance */
+setInterval(async () => {
+  try {
+    const rec = activeId ? views.get(activeId) : null; if (!rec || !rec.vis || rec.gate || rec.reviving) return;
+    const wc = rec.view.webContents; if (wc.isDestroyed() || wc.isLoading()) { rec.blank = 0; return; }
+    rec.blank = (await isBlankView(wc)) ? (rec.blank || 0) + 1 : 0;
+    if (rec.blank >= 2) { rec.blank = 0; try { wc.invalidate(); } catch (e) {} revive(String(activeId), rec, 'gris'); }
+  } catch (e) {}
+}, 5000);
 function createWindow() {
   win = new BrowserWindow({
     width: 1440, height: 900, minWidth: 1000, minHeight: 640, backgroundColor: '#F6F6F5',
