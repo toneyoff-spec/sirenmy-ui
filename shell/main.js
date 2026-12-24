@@ -395,6 +395,24 @@ setInterval(async () => {
     } catch (e) {}
   }
 }, 20000);
+/* chargement bloqué : une page dont le chargement ne se termine jamais (requête qui n'aboutit pas) restait vide, avec « Ouverture du compte… » derrière ;
+   après 18 s on arrête et on relance le chargement toute seule (ce que fait le bouton de rechargement), au maximum 6 fois en 5 minutes */
+setInterval(() => {
+  const now = Date.now();
+  for (const [id, rec] of views) {
+    try {
+      const wc = rec.view.webContents; if (wc.isDestroyed()) continue;
+      if (!wc.isLoading()) { rec.ls = 0; continue; }
+      if (!rec.ls) { rec.ls = now; continue; }
+      if (now - rec.ls < 18000) continue;
+      if (String(id) === 'fs' && fsJobBusy) continue;
+      rec.lk = (rec.lk || []).filter((t) => now - t < 300000); if (rec.lk.length >= 6) continue; rec.lk.push(now); rec.ls = 0;
+      fsJobLog('page ' + id + ' : chargement bloqué, relancé');
+      const u = wc.getURL(); try { wc.stop(); } catch (e) {}
+      setTimeout(() => { try { if (!wc.isDestroyed()) wc.loadURL(/^https?:/.test(u) ? u : homeOf(String(id))).catch(() => {}); } catch (e) {} }, 400);
+    } catch (e) {}
+  }
+}, 4000);
 /* la page affichée : si l'écran est vide deux contrôles de suite, on la relance */
 setInterval(async () => {
   try {
